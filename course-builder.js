@@ -222,6 +222,7 @@
       formats:['header','bold','italic','underline','list','blockquote','link','image','indent']
     });
     node._quill = quill;
+    configureLessonImageUpload(quill, node);
     if (savedContent) {
       try {
         if (CMCLessonContent.isRichText(savedContent)) quill.setContents(CMCLessonContent.readDelta(savedContent), 'silent');
@@ -235,6 +236,116 @@
       node._richDirty = true;
       queueAutosave();
     });
+  }
+
+  function configureLessonImageUpload(quill, node) {
+    const Delta = Quill.import('delta');
+    const types = ['image/png', 'image/jpeg', 'image/webp', 'image/avif'];
+    const maxBytes = 4 * 1024 * 1024;
+    const status = document.createElement('p');
+    status.className = 'cmcAdminMessage';
+    status.setAttribute('role', 'status');
+    quill.container.after(status);
+    const announce = (message, error = false) => {
+      status.textContent = message;
+      status.classList.toggle('error', error);
+    };
+    let uploading = false;
+
+    function validImageUrl(url) {
+      try {
+        CMCLessonContent.serializeDelta([{insert:{image:url}}]);
+        return typeof url === 'string' && url.length > 0;
+      } catch (_) { return false; }
+    }
+
+    // HTML copied from another editor can carry an embedded data image but no
+    // actual image file. Keep the surrounding content saveable in that case.
+    quill.clipboard.addMatcher('IMG', (image, delta) => {
+      if (validImageUrl(image.getAttribute('src'))) return delta;
+      announce('An embedded image was skipped. Use the image button to upload the file.', true);
+      return new Delta();
+    });
+
+    async function upload(file, initialIndex) {
+      if (!file || !node.isConnected) return;
+      if (uploading) {
+        announce('Wait for the current image upload to finish.', true);
+        return;
+      }
+      if (!types.includes(file.type) || !file.size || file.size > maxBytes) {
+        announce('Choose a nonempty JPG, PNG, WebP, or AVIF image no larger than 4 MB.', true);
+        return;
+      }
+      if (!window.confirm('This image will be accessible to anyone with its link, even before the course is published. Upload it?')) return;
+      uploading = true;
+      let index = initialIndex;
+      const trackPosition = delta => { index = delta.transformPosition(index, true); };
+      quill.on('text-change', trackPosition);
+      announce('Uploading image…');
+      try {
+        const encoded = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reader.onabort = () => reject(new Error('The image file could not be read.'));
+          reader.readAsDataURL(file);
+        });
+        const session = await dcAuth.getCurrentSession().catch(() => null);
+        if (!session?.access_token) throw new Error('Sign in again before uploading images.');
+        if (!node.isConnected) return;
+        const response = await fetch('/.netlify/functions/site-media-upload', {
+          method:'POST',
+          headers:{Authorization:`Bearer ${session.access_token}`, 'Content-Type':'application/json'},
+          body:JSON.stringify({content_type:file.type, data:encoded})
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || 'The image could not be uploaded. Try again.');
+        if (!/^https:\/\//i.test(result.url) || !validImageUrl(result.url)) throw new Error('The image service did not return a usable link.');
+        if (!node.isConnected) return;
+        quill.off('text-change', trackPosition);
+        quill.insertEmbed(Math.max(0, Math.min(index, quill.getLength() - 1)), 'image', result.url, 'user');
+        announce('Image uploaded.');
+      } catch (error) {
+        if (node.isConnected) announce(error.message || 'The image could not be uploaded.', true);
+      } finally {
+        quill.off('text-change', trackPosition);
+        uploading = false;
+      }
+    }
+
+    function insertionIndex() {
+      return quill.getSelection()?.index ?? Math.max(0, quill.getLength() - 1);
+    }
+
+    quill.getModule('toolbar').addHandler('image', () => {
+      const index = insertionIndex();
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = types.join(',');
+      input.addEventListener('change', () => upload(input.files[0], index), {once:true});
+      input.click();
+    });
+    quill.root.addEventListener('paste', event => {
+      const files = [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'));
+      // Let Quill retain the text when an HTML selection contains both text and images.
+      if (!files.length || event.clipboardData.getData('text/plain').trim()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (files.length !== 1) {
+        announce('Paste one image at a time.', true);
+        return;
+      }
+      upload(files[0], insertionIndex());
+    }, true);
+
+    // Do not let Quill's default drag-and-drop uploader create data URLs.
+    quill.getModule('uploader').options.handler = (range, files) => {
+      if (files.length !== 1) {
+        announce('Add one image at a time.', true);
+        return;
+      }
+      upload(files[0], range.index);
+    };
   }
 
   function getLessonContent(node) {

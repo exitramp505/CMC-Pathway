@@ -4,12 +4,49 @@
   let previous;
   try{previous=JSON.parse(sessionStorage.getItem(storage));}catch{}
   const params=new URLSearchParams(location.search),returned=params.get('paypal');
-  const entry=location.hash.slice(1)||previous?.entry||previous?.invite||'';
-  const [invite,automatic='']=entry.split('.');
+  const rawEntry=location.hash.slice(1)||previous?.entry||previous?.invite||'';
+  // Old invitation links may include a code. Never import it into checkout.
+  const invite=rawEntry.split('.')[0],entry=invite;
+  if(location.hash&&rawEntry!==invite&&/^[a-f0-9]{48}$/.test(invite))history.replaceState(null,'',location.pathname+location.search+'#'+invite);
   const gate=$('#gate'),form=$('#registration'),review=$('#review'),error=$('#error'),formError=$('#form-error'),edit=$('#edit'),next=$('#next'),pay=$('#pay'),validation=$('#validation');
   const initial=location.origin+location.pathname;
   const post=(action,args={})=>api({invite,action,...args});
+  const codeForm=$('#codeForm'),codeInput=$('#code'),codeStatus=$('#codeStatus'),applyCode=$('#applyCode'),removeCode=$('#removeCode');
   let packet,session,editor,busy=false,validationActive=false;
+  const codeDraft=()=>codeInput.value.trim();
+  const pendingCode=()=>!!packet&&codeDraft()!==packet.code;
+  function lockCode(locked){
+    codeInput.disabled=applyCode.disabled=removeCode.disabled=locked;
+  }
+  function syncCodeState(message='',invalid=false){
+    const pending=pendingCode();
+    codeStatus.textContent=message||(pending?'Apply your code or clear it before continuing.':packet?.code?'Code applied.':'');
+    codeStatus.classList.toggle('field-error',invalid);
+    if(invalid)codeInput.setAttribute('aria-invalid','true');else codeInput.removeAttribute('aria-invalid');
+    removeCode.hidden=!codeDraft()&&!packet?.code;
+    for(const id of ['pay','finish','waitlist'])$('#'+id).disabled=busy||!!session||pending;
+  }
+  codeInput.addEventListener('input',()=>syncCodeState());
+  async function updateCode(){
+    if(busy||session||!packet)return;
+    const code=codeDraft();
+    busy=true;lockCode(true);clearErrors();edit.disabled=true;
+    syncCodeState('Checking code…');
+    try{
+      const quote=await post('quote',{form:packet.form,code});
+      packet={form:packet.form,code,total:quote.total};codeInput.value=code;
+      receipt(packet.form,quote);renderPayment();
+      syncCodeState(code?'Code applied.':'Code removed.');
+    }catch(e){
+      syncCodeState(e.message||'Unable to apply this code. Check it and try again.',true);
+    }finally{
+      busy=false;edit.disabled=false;lockCode(false);
+      for(const id of ['pay','finish','waitlist'])$('#'+id).disabled=pendingCode();
+    }
+  }
+  codeForm.onsubmit=e=>{e.preventDefault();updateCode();};
+  removeCode.onclick=()=>{if(!busy&&!session){codeInput.value='';updateCode();}};
+
   function clearErrors(){
     for(const box of [error,formError]){box.hidden=true;box.textContent='';}
   }
@@ -77,8 +114,8 @@
     if(validationActive&&!$('#start').hidden)validate();
   }
   async function finish(action){
-    if(busy)return;
-    busy=edit.disabled=true;clearErrors();
+    if(busy||(['begin','waitlist'].includes(action)&&pendingCode()))return;
+    busy=edit.disabled=true;lockCode(true);clearErrors();
     for(const id of ['finish','verify','waitlist','pay'])$('#'+id).disabled=true;
     try{
       if(action==='capture'||action==='status'){
@@ -93,7 +130,8 @@
       showError(e);
     }finally{
       for(const id of ['finish','verify','waitlist','pay'])$('#'+id).disabled=false;
-      busy=false;
+      busy=false;lockCode(!!session);
+      if(!session&&packet)syncCodeState();
     }
   }
   async function release(){
@@ -115,8 +153,8 @@
     $('#paypal').hidden=false;pay.disabled=false;
   }
   pay.onclick=async()=>{
-    if(busy||session)return;
-    busy=edit.disabled=pay.disabled=true;clearErrors();
+    if(busy||session||pendingCode())return;
+    busy=edit.disabled=pay.disabled=true;lockCode(true);clearErrors();
     $('#paynote').textContent='Opening secure PayPal checkout…';
     try{
       // Check that this browser can preserve checkout credentials for the return from PayPal.
@@ -132,7 +170,7 @@
       history.replaceState(null,'',initial);
       location.assign(approval.href);
     }catch(e){
-      busy=false;pay.disabled=!!session;edit.disabled=!!session;
+      busy=false;pay.disabled=!!session;edit.disabled=!!session;lockCode(!!session);
       $('#paynote').textContent=session?'Your checkout is still pending. Contact George if you cannot continue.':'No payment has been taken. Please try again.';
       showError(e instanceof DOMException?Error('This browser cannot open checkout. Try opening your invitation in Safari or Chrome.'):e);
     }
@@ -147,13 +185,13 @@
     if(!validate(true))return;
     busy=next.disabled=true;
     try{
-      packet={form:editor.read(),code:$('#code').value.trim()};
+      packet={form:editor.read(),code:''};
       const quote=await post('quote',packet);packet.total=quote.total;
       $('#start').hidden=true;review.hidden=false;receipt(packet.form,quote);
       $('h2',review).focus();review.scrollIntoView();
-      renderPayment();
-    }catch(e){if(packet?.code)$('#invitation').open=true;showError(e);}
-    finally{busy=next.disabled=false;}
+      codeForm.hidden=false;renderPayment();
+    }catch(e){showError(e);}
+    finally{busy=next.disabled=false;if(!review.hidden)syncCodeState();}
   };
   $('#finish').onclick=()=>finish('begin');
   $('#waitlist').onclick=()=>finish('waitlist');
@@ -182,14 +220,13 @@
       await release();
       history.replaceState(null,'',initial+'#'+entry);
     }
-    catalog=await post('open',{code:automatic});
+    catalog=await post('open');
   }catch(e){gate.textContent=e.message;return;}
   const {rates}=catalog;
   gate.hidden=true;$('#app').hidden=false;document.title='Exponential 2027 | Open Bible East';
   $('#rates').innerHTML=[[rates.admission,'Conference ticket'],[rates.shared,'Shared room per adult'],[rates.king,'King room for two']].map(([n,s])=>'<div><b>'+dollars(n)+'</b>'+s+'</div>').join('');
-  if(catalog.ticketIncluded)$('#welcome').textContent='Your Open Bible East invitation covers the $159 conference ticket for each attendee. Select lodging and any optional pre-conference sessions below.';
-  $('#code').value=previous?.packet?.code??automatic;
-  if(automatic)$('#invitation summary').textContent='Invitation linked · Review details';
+  // Restore only a previously entered code in a cancelled checkout, not a URL-supplied code.
+  codeInput.value=previous?.invite===invite&&previous?.order?previous?.packet?.code||'':'';
   editor=mount($('#fields'),previous?.packet?.form);
   if(previous?.order)showError(Error('PayPal checkout was cancelled or closed. No charge was made. Review your details and try again when ready.'));
   for(const event of ['input','change','click'])form.addEventListener(event,e=>{

@@ -23,8 +23,8 @@
     $('#toggle').textContent=config.active?'Pause requests':'Resume requests';
     $('#toggle').disabled=Date.parse(config.closes_at)<=Date.now();
     const url=location.origin+'/east-registration.html#'+config.invite;
-    $('#regular').href=url;$('#ticketCode').textContent=config.ticket_code;
-    $('#link').value=url+'.'+config.ticket_code;$('#preview').href=$('#link').value;
+    $('#ticketCode').value=config.ticket_code;
+    $('#link').value=url;$('#preview').href=$('#link').value;
     $('#issued').hidden=true;
   }
   function stats(){
@@ -146,10 +146,15 @@
     run(async()=>{
       const {code,grant}=await call({action:'issue',emails:$('#addresses').value.split(',').map(s=>s.trim())});
       grants.unshift(grant);renderGrants();$('#issued').hidden=false;
-      $('#personal').value=$('#regular').href+'.'+code;$('#backup').textContent=code;$('#addresses').value='';
+      $('#personal').value=$('#link').value;$('#backup').value=code;$('#addresses').value='';
       return 'Invitation ready. No email sent.';
     });
   };
+  for(const [button,field] of [['copyTicketCode','ticketCode'],['copySpecialCode','backup']])$('#'+button).onclick=()=>run(async()=>{
+    const code=$('#'+field);
+    try{await navigator.clipboard.writeText(code.value);return 'Invitation code copied.';}
+    catch{code.select();return 'Copy the selected invitation code.';}
+  });
   $('#copySpecial').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#personal').value);return 'Personal invitation copied.';}catch{$('#personal').select();return 'Copy the selected link.';}});
   $('#refresh').onclick=()=>{if(!dirty||confirm('Discard unsaved edits and reload?'))run(load);};
   $('#copy').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#link').value);return 'Private link copied.';}catch{$('#link').select();return 'Select Copy to copy the highlighted link.';}});

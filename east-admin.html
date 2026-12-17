@@ -18,21 +18,21 @@
 <p>Orlando &nbsp; · &nbsp; March 18–20 &nbsp; · &nbsp; House check-in March 17</p>
 <section class="card">
 <div class="row"><h2 id="state"></h2><button type="button" id="toggle" class="secondary"></button></div>
-<label>Standard invitation · $159 ticket covered for every attendee<input type="text" id="link" readonly></label>
+<label>Private registration link<input type="text" id="link" readonly></label>
 <div class="buttons"><button id="copy">Copy link</button><a target="_blank" rel="noreferrer" id="preview" class="button secondary">View form ↗</a><button class="secondary" id="rotate">Replace link</button></div>
-<p class="muted">Anyone with this link can submit a request. Replacing it disables the previous link. Requests close March 18 at midnight Eastern.</p>
+<p class="muted">Send attendees this link and their invitation code separately. Anyone with this link can submit a request. Replacing it disables the previous link. Requests close March 18 at midnight Eastern.</p>
 </section>
 <section class="card">
 <h2>Invitation credits</h2>
 <p id="connection"></p>
-<p>Ticket-only code · <strong id="ticketCode"></strong>. The standard invitation applies this automatically. <a id="regular" target="_blank" rel="noreferrer">Open full-price form ↗</a></p>
+<label>Ticket-only code · $159 credit per attendee<input id="ticketCode" readonly></label><div class="buttons"><button id="copyTicketCode" class="secondary">Copy ticket code</button></div><p class="muted">Attendees enter their code on the payment review page.</p>
 <details><summary>Include lodging for a person or group</summary>
 <p>Enter the email of each guest whose lodging OBE covers, separated by commas. Everyone registering together gets the ticket credit. Only the listed guests get lodging covered. The pre-conference stays separate.</p>
 <form id="grantForm"><label>Covered attendees<input id="addresses" type="email" multiple required></label>
 <button>Make private invitation</button></form>
-<div id="issued" hidden><p>Save this link now. The code is shown only once. Register the listed attendees together.</p>
-<label>Personal invitation<input id="personal" readonly></label><p>Backup code · <strong id="backup"></strong></p>
-<button id="copySpecial">Copy personal link</button></div>
+<div id="issued" hidden><p>Save this code now. It is shown only once. Send the private registration link and code separately. Register the listed attendees together.</p>
+<label>Registration link<input id="personal" readonly></label><label>Personal invitation code<input id="backup" readonly></label>
+<div class="buttons"><button id="copySpecial">Copy registration link</button><button class="secondary" id="copySpecialCode">Copy personal code</button></div></div>
 <div id="grants"></div>
 </details>
 </section>

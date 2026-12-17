@@ -33,15 +33,17 @@
 <div id="form-error" role="alert" tabindex="-1" hidden></div>
 <section id="validation" class="validation" aria-live="polite" tabindex="-1" hidden></section>
 <div id="fields"></div>
-<details id="invitation"><summary>Invitation details</summary>
-<label>OBE code (optional)<input id="code" maxlength="60" autocomplete="off" spellcheck="false"></label>
-</details>
 <div class="buttons"><button id="next">Review &amp; pay →</button></div>
 </form>
 </div>
 <section id="review" class="card" hidden>
 <div class="row"><h2 tabindex="-1">Your registration</h2><button class="secondary" id="edit">Edit details</button></div>
 <div id="summary"></div>
+<form id="codeForm" class="checkout-code" hidden>
+<label for="code">Invitation code (optional)</label>
+<div class="code-controls"><input id="code" aria-describedby="codeStatus" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter code"><button type="submit" class="secondary" id="applyCode">Apply</button></div>
+<div class="row code-feedback"><small id="codeStatus" role="status"></small><button type="button" id="removeCode" class="code-remove" hidden>Remove code</button></div>
+</form>
 <div id="total" class="row"></div>
 <p id="paynote"></p>
 <div id="paypal"><button type="button" id="pay">Continue to PayPal →</button><small>Secure checkout on PayPal. You will return here to confirm your registration.</small></div>

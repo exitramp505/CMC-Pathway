@@ -15,8 +15,8 @@ async function paypal(){
     body:'grant_type=client_credentials'});
   if(!token.ok)throw Error('PayPal authentication unavailable');
   const {access_token}=await token.json();
-  async function send(path,body,key){
-    const response=await fetch(url+'/v2/checkout/orders'+path,{
+  async function send(path,body,key,base='/v2/checkout/orders'){
+    const response=await fetch(url+base+path,{
       method:body?'POST':'GET',signal:AbortSignal.timeout(10000),
       headers:{Authorization:'Bearer '+access_token,'Content-Type':'application/json',Prefer:'return=representation',
         ...(key?{'PayPal-Request-Id':key}:{})},body:body?JSON.stringify(body):undefined});
@@ -24,6 +24,8 @@ async function paypal(){
     return response.json();
   }
   return {
+    refund:(row,p)=>send('/captures/'+encodeURIComponent(row.capture_id)+'/refund',{amount:{currency_code:'USD',value:(p.amount/100).toFixed(2)}},p.key,'/v2/payments'),
+    getRefund:id=>send('/refunds/'+encodeURIComponent(id),undefined,undefined,'/v2/payments'),
     create:(row,origin,mode)=>{
       if(!['card','applepay'].includes(mode))throw Error('Unsupported payment method');
       const experience={return_url:origin+'/east-registration.html?paypal=approved',cancel_url:origin+'/east-registration.html?paypal=cancelled'};

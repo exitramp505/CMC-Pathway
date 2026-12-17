@@ -334,7 +334,7 @@ exports.handler=async event=>{
       const saved=await result(db.from(requests).update({refunds:[...(row.refunds||[]),entry],refund_pending:null,review:{...row.review,paid:row.review.paid-p.amount},stage:p.cancel?'Cancelled':row.stage,revision:row.revision+1}).eq('id',row.id).eq('revision',row.revision).select(full).maybeSingle());
       check(saved,'Refund processed; refresh to reconcile.',409);
       let emailed=false;
-      try{const mail=await new Resend(process.env.RESEND_API_KEY).emails.send({from:'Church Multiplication Collective <'+process.env.FROM_EMAIL.replace(/^.*<([^>]+)>\\s*$/,'$1').trim()+'>',to:row.form.email,replyTo:owner,subject:'Exponential 2027 refund confirmation',text:'Your refund of '+usd(p.amount)+' has been issued to your original payment method.'+(p.cancel?' Your registration has been cancelled.':' Your registration remains active.')},{idempotencyKey:'east-refund-'+p.key});emailed=!!mail.data?.id;}catch{}
+      try{const mail=await new Resend(process.env.RESEND_API_KEY).emails.send({from:'Church Multiplication Collective <'+process.env.FROM_EMAIL.replace(/^.*<([^>]+)>\s*$/,'$1').trim()+'>',to:row.form.email,replyTo:owner,subject:'Exponential 2027 refund confirmation',text:'Your refund of '+usd(p.amount)+' has been issued to your original payment method.'+(p.cancel?' Your registration has been cancelled.':' Your registration remains active.')},{idempotencyKey:'east-refund-'+p.key});emailed=!!mail.data?.id;}catch{}
       return reply(200,{row:saved,emailed});
     }
     if(b.action==='retry'){

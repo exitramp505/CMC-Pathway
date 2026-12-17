@@ -268,7 +268,7 @@ exports.handler=async event=>{
     }
     const config=await result(db.from(settings).select('invite,active,closes_at,ticket_code').eq('id',1).single());
     if(visitor){
-      check(typeof b.invite==='string' && /^[0-9a-f]{48}$/.test(b.invite) && timingSafeEqual(Buffer.from(b.invite),Buffer.from(config.invite)),'Please use the complete private link from Open Bible East.',403);
+      check(typeof b.invite==='string' && /^(?:[0-9a-f]{24}|[0-9a-f]{48})$/.test(b.invite) && config.invite.length>=b.invite.length && timingSafeEqual(Buffer.from(b.invite),Buffer.from(config.invite.slice(0,b.invite.length))),'Please use the complete private link from Open Bible East.',403);
       if(!['capture','status','release'].includes(b.action)) check(config.active && Date.now()<Date.parse(config.closes_at),'Registration is closed. Please contact George.',410);
       return await checkout(db,b,config,event.headers['x-nf-client-connection-ip']||'shared');
     }

@@ -128,13 +128,13 @@ async function notify(db,row) {
     const guest=kind==='receipt';
     try {
       const send=await client.emails.send({
-        from:process.env.FROM_EMAIL, to:guest?row.form.email:owner,replyTo:guest?owner:row.form.email,
-        subject:guest?'Exponential 2027 • Registration update · '+id:'New Exponential request · '+id,
+        from:'Church Multiplication Collective <'+process.env.FROM_EMAIL.replace(/^.*<([^>]+)>\s*$/,'$1').trim()+'>', to:guest?row.form.email:owner,replyTo:guest?owner:row.form.email,
+        subject:guest?'Exponential 2027 • Registration update':'New Exponential request · '+id,
         text:guest?[
           'Thank you for your interest in joining Open Bible East in Orlando!',
-          'We received your request for '+row.form.people.length+' attendee(s). Your reference is '+id+'.',
+          'We received your request for '+row.form.people.length+' attendee(s).',
           row.stage==='Waitlisted'?'Your group is on the waitlist. No payment was taken.':row.stage==='Approved'?
-          'Your Open Bible East registration is confirmed. '+(row.review.paid?'Received '+usd(row.review.paid)+' via PayPal. Reference '+row.capture_id+'.':'No payment is due.'):'Your request is under review.',
+          'Your Open Bible East registration is confirmed. '+(row.review.paid?'Received '+usd(row.review.paid)+' via PayPal.':'No payment is due.'):'Your request is under review.',
           row.form.people.map(p=>[p.name,p.lodging+(p.roommate?' with '+(row.form.people.find(q=>q.email===p.roommate)?.name||'roommate'):''),p.track && p.track!=='None'?'Pre-conference request — '+p.track:''].filter(Boolean).join(' · ')).join('\n'),
           'Conference • March 18–20, 2027\nGroup lodging • March 17–20, 2027',
           'OBE coordinates the official tickets and any workshop requests. Please reply if you need to change anything.',

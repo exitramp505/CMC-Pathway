@@ -2,6 +2,13 @@
 // Local tests only. No network, real user profiles, payments or outbound email.
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const checkoutHTML=readFileSync(join(__dirname,'../east-registration.html'),'utf8');
+const checkoutUI=readFileSync(join(__dirname,'../east-guest.js'),'utf8');
+assert.doesNotMatch(checkoutHTML,/<paypal-button|<paypal-basic-card-button/);
+assert.doesNotMatch(checkoutUI,/paypal-payments|paypal-guest-payments|createPayPalOneTimePaymentSession/);
+assert.match(checkoutHTML,/<apple-pay-button/);
 const config={ticket_code:'EAST-TEST',id:1,invite:'a'.repeat(48),active:true,closes_at:'2099-01-01'};
 const rows=[],sent=[],credits=[];
 function from(table){
@@ -33,7 +40,7 @@ const orders={};
 let captures=0;
 pp.paypal=async()=>({
   create:async (row,origin,mode)=>{
-    assert(['redirect','wallet','card','guest','applepay'].includes(mode));
+    assert(['card','applepay'].includes(mode));
     assert.match(origin,/^https:\/\/(?:cmc-pathway\.netlify\.app|pathway\.openbiblecmc\.org)$/);
     const id='TEST'+row.id.toUpperCase();
     orders[id]={id,status:'APPROVED',purchase_units:[{reference_id:row.id,amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)},payments:{captures:[{id:'CAP-'+row.id,status:'COMPLETED',amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}}]}}]};
@@ -101,7 +108,11 @@ if(require.main===module)(async()=>{
   const free=await check('begin',{form,code:grant.code,total:0});
   assert.equal(free.paid,0);assert.equal(free.stage,'Approved');assert.equal(captures,1);
   await check('revoke',{id:grant.grant.id},200,true);await check('quote',{form,code:grant.code},400);
-  const release=await check('begin',{form,code,total:52000});assert.equal(new URL(release.approval).searchParams.get('token'),release.order);await check('release',release);
+  // New wallet and guest checkouts must not be offered, even by a stale client.
+  for(const paymentMode of [undefined,'redirect','wallet','guest']){
+    const before=rows.length;await check('begin',{form,code,total:52000,paymentMode},400);assert.equal(rows.length,before);
+  }
+  const release=await check('begin',{form,code,total:52000,paymentMode:'card'});assert(!release.approval);await check('release',release);
   await check('capture',release,409);
   const apple=await check('begin',{form,code,total:52000,paymentMode:'applepay'});
   assert(!apple.approval);

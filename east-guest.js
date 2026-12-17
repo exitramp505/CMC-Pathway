@@ -15,8 +15,8 @@
   const post=(action,args={})=>api({invite,action,...args});
   const codeForm=$('#codeForm'),codeInput=$('#code'),codeStatus=$('#codeStatus'),applyCode=$('#applyCode'),removeCode=$('#removeCode');
   let packet,session,editor,busy=false,validationActive=false;
-  let sdkPromise,methodsPromise,cardSession,walletSession,guestSession,activeAttempt,applePromise,appleSession,appleConfig;
-  const paymentIds=['pay','finish','waitlist','wallet-button','guest-card-button','apple-pay-button'];
+  let sdkPromise,methodsPromise,cardSession,activeAttempt,applePromise,appleSession,appleConfig;
+  const paymentIds=['pay','finish','waitlist','apple-pay-button'];
   function syncPaymentControls(){
     const disabled=busy||!!session||pendingCode();
     for(const id of paymentIds){
@@ -186,7 +186,7 @@
         document.head.append(script);
       });
       if(typeof sdkInterface()?.createInstance!=='function')throw Error('Payment service is unavailable.');
-      return sdkInterface().createInstance({clientId:catalog.client,components:['card-fields','paypal-guest-payments','paypal-payments'],pageType:'checkout'});
+      return sdkInterface().createInstance({clientId:catalog.client,components:['card-fields'],pageType:'checkout'});
     })().catch(e=>{sdkPromise=null;throw e;});
     return sdkPromise;
   }
@@ -232,13 +232,6 @@
     storeSession({...session,approved:true});busy=false;
     return finish('capture');
   }
-  const optionsFor=mode=>({
-    onApprove:data=>activeAttempt?.mode===mode?approveAttempt(activeAttempt,data):undefined,
-    onCancel:()=>activeAttempt?.mode===mode?cancelAttempt(activeAttempt,'Payment cancelled. No charge was made.'):undefined,
-    onError:()=>activeAttempt?.mode===mode?cancelAttempt(activeAttempt,'Payment could not be completed. Please try again.',true):undefined,
-    onComplete:()=>{},
-    onWarn:()=>{$('#paynote').textContent='Check your payment details and try again.';}
-  });
   function preparePaymentMethods(){
     if(methodsPromise)return methodsPromise;
     const loading=$('#payment-loading');loading.hidden=false;loading.textContent='Loading secure payment fields…';$('#retry-payment').hidden=true;
@@ -257,15 +250,9 @@
           $('#card-payment').hidden=false;available=true;
         }catch{cardSession=null;$('#card-payment').hidden=true;}
       }
-      if(!cardSession&&eligible.isEligible('card')){
-        try{guestSession=await sdk.createPayPalGuestOneTimePaymentSession(optionsFor('guest'));$('#guest-payment').hidden=false;available=true;}catch{}
-      }
-      if(eligible.isEligible('paypal')){
-        try{walletSession=await sdk.createPayPalOneTimePaymentSession(optionsFor('wallet'));$('#wallet-payment').hidden=false;available=true;}catch{}
-      }
       if(!available)available=await prepareApplePay();
       if(!available)throw Error('Secure checkout is not available in this browser.');
-      $('.payment-divider').hidden=!cardSession&&!guestSession;
+      $('.payment-divider').hidden=!cardSession;
       loading.hidden=true;syncPaymentControls();
     })().catch(()=>{
       methodsPromise=null;loading.textContent='Secure payment fields could not load. Try again or open the invitation in Safari or Chrome.';$('#retry-payment').hidden=false;
@@ -307,7 +294,7 @@
       merchantCapabilities:appleConfig.merchantCapabilities,supportedNetworks:appleConfig.supportedNetworks,
       requiredBillingContactFields:['name','postalAddress'],requiredShippingContactFields:[],
       total:{label:'Open Bible East',amount:(packet.total/100).toFixed(2),type:'final'}});
-    }catch{showError(Error('Apple Pay could not open. Please use your card or PayPal.'));return;}
+    }catch{showError(Error('Apple Pay could not open. Please use a credit or debit card.'));return;}
     const a=startAttempt('applepay');if(!a)return;
     const complete=ok=>{try{sheet.completePayment({status:ok?Native.STATUS_SUCCESS:Native.STATUS_FAILURE});}catch{}};
     sheet.onvalidatemerchant=async event=>{
@@ -315,7 +302,7 @@
         const {merchantSession}=await appleSession.validateMerchant({validationUrl:event.validationURL});
         if(!a.settled)sheet.completeMerchantValidation(merchantSession);
       }catch{
-        const cancellation=cancelAttempt(a,'Apple Pay could not verify this website. Please use a card or PayPal.',true);
+        const cancellation=cancelAttempt(a,'Apple Pay could not verify this website. Please use a credit or debit card.',true);
         try{sheet.abort();}catch{}
         await cancellation;
       }
@@ -339,7 +326,7 @@
       if(a.authorizing){a.cancelRequested=true;return;}
       cancelAttempt(a,'Payment cancelled. No charge was made.');
     };
-    try{sheet.begin();}catch{cancelAttempt(a,'Apple Pay could not open. Please use your card or PayPal.',true);}
+    try{sheet.begin();}catch{cancelAttempt(a,'Apple Pay could not open. Please use a credit or debit card.',true);}
   });
   $('#retry-payment').onclick=()=>preparePaymentMethods();
   pay.onclick=async()=>{
@@ -359,16 +346,6 @@
     }catch(e){await cancelAttempt(a,e.message||'Card payment could not be completed.',true);}
   };
   $('#billing-postal').addEventListener('input',()=>{$('#card-validation').hidden=true;$('#billing-postal').removeAttribute('aria-invalid');});
-  for(const [id,mode] of [['wallet-button','wallet'],['guest-card-button','guest']]){
-    $('#'+id).addEventListener('click',async()=>{
-      const providerSession=mode==='wallet'?walletSession:guestSession;
-      if(!providerSession)return;
-      const a=startAttempt(mode);if(!a)return;
-      try{
-        await providerSession.start({presentationMode:'auto',...(mode==='guest'?{targetElement:$('#'+id)}:{})},a.promise);
-      }catch(e){await cancelAttempt(a,'Payment could not be opened. Please try again.',true);}
-    });
-  }
   edit.onclick=()=>{
     if(busy||session)return;
     $('#start').hidden=false;review.hidden=true;clearErrors();$('#fields').scrollIntoView();
@@ -422,7 +399,7 @@
   // Restore only a previously entered code in a cancelled checkout, not a URL-supplied code.
   codeInput.value=previous?.invite===invite&&previous?.order?previous?.packet?.code||'':'';
   editor=mount($('#fields'),previous?.packet?.form);
-  if(previous?.order)showError(Error('PayPal checkout was cancelled or closed. No charge was made. Review your details and try again when ready.'));
+  if(previous?.order)showError(Error('Checkout was cancelled or closed. No charge was made. Review your details and try again when ready.'));
   for(const event of ['input','change','click'])form.addEventListener(event,e=>{
     if(event==='click'&&!e.target.closest('.add,.remove'))return;
     if(event==='input'||event==='change'||event==='click')queueMicrotask(clearOrRefreshValidation);

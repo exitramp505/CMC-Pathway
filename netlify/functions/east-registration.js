@@ -151,15 +151,6 @@ function paymentOrigin(value){
     'Please start checkout from the Open Bible East registration page.');
   return origin;
 }
-function approvalLink(order,sandbox){
-  const href=order.links?.find(l=>['payer-action','approve'].includes(l.rel))?.href;
-  let url;
-  try{url=new URL(href);}catch{check(false,'PayPal checkout is unavailable.');}
-  check(url.protocol==='https:' && !url.username && !url.password && !url.port &&
-    (sandbox?['www.sandbox.paypal.com','sandbox.paypal.com']:['www.paypal.com','paypal.com']).includes(url.hostname) &&
-    url.searchParams.get('token')===order.id,'PayPal checkout is unavailable.');
-  return url.href;
-}
 async function checkout(db,b,config,ip){
   const {enabled,client,sandbox}=pp.config();
   if(b.action==='open'){
@@ -178,7 +169,10 @@ async function checkout(db,b,config,ip){
       check(sum(r=>r.tickets)+record.tickets>12||sum(r=>r.beds)+record.beds>22||sum(r=>r.form.kings||0)+record.form.kings>5,'Space is available. Please try checkout again.');
     }
     check(wait||!owing||enabled,'Online payment is not available yet. Please contact George.',503);
-    const mode=one(b.paymentMode??'redirect',['redirect','wallet','card','guest','applepay']);
+    // New payments use only expanded-checkout card fields or Apple Pay.
+    // Previously started orders can still be captured or reconciled safely.
+    if(owing&&!wait)check(['card','applepay'].includes(b.paymentMode),'Reload the registration and choose a credit or debit card or Apple Pay.');
+    const mode=owing&&!wait?b.paymentMode:null;
     const origin=owing&&!wait?paymentOrigin(b.returnOrigin):null;
     const key=randomBytes(32).toString('hex');
     record.source_hash=digest(config.invite+ip);
@@ -192,12 +186,11 @@ async function checkout(db,b,config,ip){
       const provider=await pp.paypal();
       const order=await provider.create(row,origin,mode);
       check(order.id && /^[A-Z0-9-]{5,40}$/.test(order.id));
-      const approval=mode==='redirect'?approvalLink(order,sandbox):undefined;
       await result(db.from(requests).update({order_id:order.id}).eq('id',row.id).eq('checkout','held').select('id').single());
-      return reply(200,{id:row.id,order:order.id,key,approval});
+      return reply(200,{id:row.id,order:order.id,key});
     }catch{
       await db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','held');
-      check(false,'Unable to start PayPal. No charge was made. Please contact George.',503);
+      check(false,'Unable to start payment. No charge was made. Please contact George.',503);
     }
   }
   check(typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id));

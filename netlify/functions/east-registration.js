@@ -64,15 +64,28 @@ function readForm(f) {
 async function price(db,b,config){
   const record=readForm(b.form),{people}=record.form;
   let grant=null;
-  if(b.code && clean(b.code,60).toUpperCase()!==config.ticket_code){
-    const code=clean(b.code,60).toLowerCase();
-    grant=await result(db.from(covers).select('id,recipients').eq('active',true).eq('code_hash',digest(code)).maybeSingle());
+  const codes=b.code?clean(b.code,60).toLowerCase().split(/[\s,;]+/).filter(Boolean):[];
+  const unique=[...new Set(codes)];
+  const roomCode=unique.find(c=>digest(c)==='20aa2f037dc6e752170329e95a80e1b1795e650df6a20d43a3e707636460e132');
+  const ticketCode=unique.includes(config.ticket_code.toLowerCase());
+  const other=unique.filter(c=>c!==roomCode&&c!==config.ticket_code.toLowerCase());
+  check(other.length<=1,'Enter valid invitation codes.');
+  if(other.length){
+    grant=await result(db.from(covers).select('id,recipients').eq('active',true).eq('code_hash',digest(other[0])).maybeSingle());
     check(grant && grant.recipients.every(addr=>people.some(p=>p.email===addr && p.lodging!=='Own lodging')),
       'Please check your invitation, lodging selections and attendee emails, or contact George.');
   }
+  check(!(roomCode&&grant),'Use either the lodging discount or personalized sponsorship, not both.');
+  const covered=new Set(grant?.recipients||[]);
+  if(roomCode){
+    const first=people.find(p=>p.lodging!=='Own lodging');
+    check(first,'Choose lodging before applying the lodging code.');
+    covered.add(first.email);
+    if(first.lodging==='King room')covered.add(first.roommate);
+  }
   const lines=people.map(p=>{
     const room=p.lodging==='King room'?rates.king/2:p.lodging==='Shared room'?rates.shared:0;
-    return {room,credit:(b.code?rates.admission:0)+(grant?.recipients.includes(p.email)?room:0),pre:p.pre==='none'?0:rates.pre,admission:rates.admission};
+    return {room,credit:((ticketCode||grant)?rates.admission:0)+(covered.has(p.email)?room:0),pre:p.pre==='none'?0:rates.pre,admission:rates.admission};
   });
   const sum=k=>lines.reduce((n,x)=>n+x[k],0);
   const total=sum('room')+sum('pre')+sum('admission')-sum('credit');

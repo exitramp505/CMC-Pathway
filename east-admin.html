@@ -16,6 +16,7 @@
 <div id="panel" hidden>
 <h1>Exponential 2027</h1>
 <p>Orlando &nbsp; · &nbsp; March 18–20 &nbsp; · &nbsp; House check-in March 17</p>
+<div class="admin-top-grid">
 <section class="card">
 <div class="row"><h2 id="state"></h2><button type="button" id="toggle" class="secondary"></button></div>
 <label>Private registration link<input type="text" id="link" readonly></label>
@@ -23,19 +24,14 @@
 <p class="muted">Send attendees this link and their invitation code separately. Anyone with this link can submit a request. Replacing it disables the previous link. Requests close March 18 at midnight Eastern.</p>
 </section>
 <section class="card">
-<h2>Invitation credits</h2>
-<p id="connection"></p>
-<label>Ticket-only code · $159 credit per attendee<input id="ticketCode" readonly></label><div class="buttons"><button id="copyTicketCode" class="secondary">Copy ticket code</button></div><p class="muted">Attendees enter their code on the payment review page.</p>
-<details><summary>Include lodging for a person or group</summary>
-<p>Enter the email of each guest whose lodging OBE covers, separated by commas. Everyone registering together gets the ticket credit. Only the listed guests get lodging covered. The pre-conference stays separate.</p>
-<form id="grantForm"><label>Covered attendees<input id="addresses" type="email" multiple required></label>
-<button>Make private invitation</button></form>
-<div id="issued" hidden><p>Save this code now. It is shown only once. Send the private registration link and code separately. Register the listed attendees together.</p>
-<label>Registration link<input id="personal" readonly></label><label>Personal invitation code<input id="backup" readonly></label>
-<div class="buttons"><button id="copySpecial">Copy registration link</button><button class="secondary" id="copySpecialCode">Copy personal code</button></div></div>
-<div id="grants"></div>
-</details>
+<h2>Discount codes</h2>
+<label>Conference only · $159 per attendee<input id="ticketCode" readonly></label>
+<div class="buttons"><button id="copyTicketCode" class="secondary">Copy ticket code</button></div>
+<label>Conference + lodging<input id="roomCode" value="EAST-ROOM-22EECA66" readonly></label>
+<div class="buttons"><button id="copyRoomCode" class="secondary">Copy full sponsorship code</button></div>
+<p class="muted">Covers one shared accommodation and ticket, or one king room and two tickets. Additional attendees and pre-conference sessions are not covered. Enter codes at payment review.</p>
 </section>
+</div>
 <div class="stats" id="stats"></div>
 <p class="muted">Checkout holds reserve capacity for 15 minutes. Payments under review hold space until verified. House totals include children.</p>
 <div class="row"><h2>Registration requests</h2><div class="buttons"><button class="secondary" id="refresh">Refresh</button><button id="add">Add group</button></div></div>

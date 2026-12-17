@@ -128,6 +128,20 @@
       }
       el.append(section);
     }
+    if(row.stage!=='Cancelled'){
+      const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Cancel and archive registration';
+      cancel.disabled=!!row.refund_pending;
+      cancel.onclick=()=>{
+        if(dirty){status('Save or discard edits first.',true);return;}
+        const reason=prompt('Reason for cancellation');if(!reason?.trim())return;
+        if(!confirm('Cancel this registration and release its tickets and lodging? No refund will be issued. Payment history will be retained.'))return;
+        run(async()=>{await call({action:'cancel',id:row.id,revision:row.revision,reason});await load();return 'Registration cancelled and archived.';});
+      };el.append(cancel);
+    }else{
+      $('summary span',el).textContent='Cancelled · archived';
+      for(const control of all('input,select,textarea,button',form))control.disabled=true;
+      $('.edit',el).hidden=true;
+    }
     form.onsubmit=e=>{
       e.preventDefault();
       run(async()=>{
@@ -140,7 +154,9 @@
     return el;
   }
   function render(){
-    stats();links();$('#rows').replaceChildren(...rows.map(renderRow));
+    stats();links();$('#rows').replaceChildren(...rows.filter(r=>r.stage!=='Cancelled').map(renderRow));
+    const archived=rows.filter(r=>r.stage==='Cancelled');
+    if(archived.length){const archive=document.createElement('details');const heading=document.createElement('summary');heading.textContent='Archived registrations ('+archived.length+')';archive.append(heading,...archived.map(renderRow));$('#rows').append(archive);}
     if(!rows.length)$('#rows').innerHTML='<div class="card">No requests yet. Copy your invitation link to get started.</div>';
     $('#panel').hidden=false;
   }

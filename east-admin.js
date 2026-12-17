@@ -22,7 +22,7 @@
     $('#state').textContent=closed?'Registration paused':'Private registration open';
     $('#toggle').textContent=config.active?'Pause requests':'Resume requests';
     $('#toggle').disabled=Date.parse(config.closes_at)<=Date.now();
-    const url=location.origin+'/east-registration.html#'+config.invite;
+    const url=location.origin+'/expo#'+config.invite.slice(0,24);
     $('#ticketCode').value=config.ticket_code;
     $('#link').value=url;$('#preview').href=$('#link').value;
     $('#issued').hidden=true;

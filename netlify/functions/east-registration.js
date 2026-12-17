@@ -41,7 +41,9 @@ function readForm(f) {
   });
   check(new Set(people.map(p=>p.email)).size===people.length,'Each attendee needs a different email address.');
   const phone=clean(f.phone,35);
-  check(/^[+().\d\s-]+$/.test(phone) && phone.replace(/\D/g,'').length>=7,'Please check your phone number.');
+  const digits=phone.replace(/\D/g,'');
+  check(/^\+?[().\d\s-]+$/.test(phone) && (phone.startsWith('+')?digits.length>=7&&digits.length<=15:digits.length===10||/^1\d{10}$/.test(digits)),
+    'Enter a 10-digit phone number or an international number beginning with +.');
   const kingGuests=people.filter(p=>p.lodging==='King room'),kings=kingGuests.length/2;
   check(Number.isInteger(kings),'Select the king room for both people sharing it.');
   check(people.every(p=>p.lodging==='King room'||!p.roommate),'Check the king-room pairing.');
@@ -143,6 +145,21 @@ async function finish(db,row){
   if(!row.notice||!row.receipt)await notify(db,row).catch(()=>{});
   return reply(200,{ref:ref(row),stage:row.stage,receipt:row.receipt,paid:row.review.paid,total:row.total_cents});
 }
+function paymentOrigin(value){
+  const origin=value||'https://pathway.openbiblecmc.org';
+  check(typeof origin==='string'&&/^https:\/\/(?:pathway\.openbiblecmc\.org|(?:[a-f0-9]{24}--|main--)?cmc-pathway\.netlify\.app)$/.test(origin),
+    'Please start checkout from the Open Bible East registration page.');
+  return origin;
+}
+function approvalLink(order,sandbox){
+  const href=order.links?.find(l=>['payer-action','approve'].includes(l.rel))?.href;
+  let url;
+  try{url=new URL(href);}catch{check(false,'PayPal checkout is unavailable.');}
+  check(url.protocol==='https:' && !url.username && !url.password && !url.port &&
+    (sandbox?['www.sandbox.paypal.com','sandbox.paypal.com']:['www.paypal.com','paypal.com']).includes(url.hostname) &&
+    url.searchParams.get('token')===order.id,'PayPal checkout is unavailable.');
+  return url.href;
+}
 async function checkout(db,b,config,ip){
   const {enabled,client,sandbox}=pp.config();
   if(b.action==='open'){
@@ -161,6 +178,7 @@ async function checkout(db,b,config,ip){
       check(sum(r=>r.tickets)+record.tickets>12||sum(r=>r.beds)+record.beds>22||sum(r=>r.form.kings||0)+record.form.kings>5,'Space is available. Please try checkout again.');
     }
     check(wait||!owing||enabled,'Online payment is not available yet. Please contact George.',503);
+    const origin=owing&&!wait?paymentOrigin(b.returnOrigin):null;
     const key=randomBytes(32).toString('hex');
     record.source_hash=digest(config.invite+ip);
     if(wait)Object.assign(record,{stage:'Waitlisted',checkout:'manual',coverage_id:null});
@@ -171,10 +189,11 @@ async function checkout(db,b,config,ip){
     if(wait||!owing)return finish(db,row);
     try {
       const provider=await pp.paypal();
-      const order=await provider.create(row);
+      const order=await provider.create(row,origin);
       check(order.id && /^[A-Z0-9-]{5,40}$/.test(order.id));
+      const approval=approvalLink(order,sandbox);
       await result(db.from(requests).update({order_id:order.id}).eq('id',row.id).eq('checkout','held').select('id').single());
-      return reply(200,{id:row.id,order:order.id,key});
+      return reply(200,{id:row.id,order:order.id,key,approval});
     }catch{
       await db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','held');
       check(false,'Unable to start PayPal. No charge was made. Please contact George.',503);

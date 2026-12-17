@@ -32,10 +32,11 @@ const pp=require('../netlify/functions/_east-paypal');
 const orders={};
 let captures=0;
 pp.paypal=async()=>({
-  create:async row=>{
+  create:async (row,origin)=>{
+    assert.match(origin,/^https:\/\/(?:cmc-pathway\.netlify\.app|pathway\.openbiblecmc\.org)$/);
     const id='TEST'+row.id.toUpperCase();
     orders[id]={id,status:'APPROVED',purchase_units:[{reference_id:row.id,amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)},payments:{captures:[{id:'CAP-'+row.id,status:'COMPLETED',amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}}]}}]};
-    return {id};
+    return {id,links:[{rel:'payer-action',href:'https://www.sandbox.paypal.com/checkoutnow?token='+id}]};
   },
   get:async id=>orders[id],
   capture:async row=>{captures++;orders[row.order_id].status='COMPLETED';return orders[row.order_id];}
@@ -56,6 +57,9 @@ if(require.main===module)(async()=>{
   await check('quote',{form:{...form,people:[]}},400);
   await check('quote',{form:{...form,people:form.people.concat(form.people)}},400);
   assert.equal((await check('quote',{form})).total,41900);
+  for(const phone of ['1234567','letters','12345678901234'])await check('quote',{form:{...form,phone}},400);
+  assert.equal((await check('quote',{form:{...form,phone:'+44 20 7946 0958'}})).total,41900);
+  await check('begin',{form,code:config.ticket_code,total:26000,returnOrigin:'https://an-untrusted-site.example'},400);
   const code=config.ticket_code;
   assert.equal((await check('quote',{form,code})).total,26000);
   await check('quote',{form,code:'unrecognized'},400);
@@ -76,6 +80,7 @@ if(require.main===module)(async()=>{
   assert.equal((await check('quote',{form,code})).total,56100);
   assert.equal((await check('quote',{form,code:grant.code})).total,4100);
   const order=await check('begin',{form,code:grant.code,total:4100});
+  assert.equal(new URL(order.approval).searchParams.get('token'),order.order);
   assert.equal(rows[0].beds,3);assert.equal(rows[0].tickets,2);assert.equal(rows[0].form.people[0].roommate,'b@example.org');assert.equal(sent.length,0);
   await check('capture',{...order,key:'wrong'},403);
   await check('capture',{...order,order:'fake'},403);

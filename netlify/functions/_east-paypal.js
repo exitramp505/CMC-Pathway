@@ -24,11 +24,11 @@ async function paypal(){
     return response.json();
   }
   return {
-    create:row=>send('',{intent:'CAPTURE',purchase_units:[{
+    create:(row,origin)=>send('',{intent:'CAPTURE',purchase_units:[{
       reference_id:row.id,custom_id:row.id,invoice_id:'OBE27-'+row.id,
       description:'Open Bible East | Exponential 2027',
       amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}
-    }],payment_source:{paypal:{experience_context:{shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',brand_name:'Open Bible East'}}}},row.id),
+    }],payment_source:{paypal:{experience_context:{shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',brand_name:'Open Bible East',return_url:origin+'/east-registration.html?paypal=approved',cancel_url:origin+'/east-registration.html?paypal=cancelled'}}}},row.id),
     get:id=>send('/'+encodeURIComponent(id)),
     capture:row=>send('/'+encodeURIComponent(row.order_id)+'/capture',{},'c-'+row.id.replaceAll('-',''))
   };

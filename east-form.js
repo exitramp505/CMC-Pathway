@@ -106,6 +106,10 @@ function mount(root,f={}){
       '<p>Thursday, March 18 · 9–11:30 a.m. Choose one session. OBE will request it with your ticket, subject to availability.</p>'+
       '<a href="https://exponential.org/global-2027/" target="_blank" rel="noopener noreferrer">Official conference guide ↗</a><div class="tracks"></div></details>'+
       '<div class="choice"></div>';
+    if(first){
+      const phone=$('[name=phone]',el);
+      phone.autocomplete='tel';phone.placeholder='(419) 555-0123';
+    }
     $('[name=name]',el).addEventListener('input',()=>refresh());
     const list=$('.tracks',el);
     const radio='choice'+crypto.randomUUID();
@@ -141,7 +145,29 @@ function mount(root,f={}){
   refresh();
   $('.add',root).onclick=()=>{const c=append();refresh();$('input',c).focus();};
   const get=(name,scope=root)=>$('[name="'+name+'"]',scope).value.trim();
-  return {read(){
+  return {issues(){
+    const issues=[],people=cards();
+    const issue=(control,summary,message)=>issues.push({control,summary,message});
+    const emails=people.map(c=>get('attendeeEmail',c).toLowerCase());
+    people.forEach((c,i)=>{
+      const who=i?'Attendee '+(i+1):'Your registration';
+      const name=$('[name=name]',c),mail=$('[name=attendeeEmail]',c);
+      if(!name.value.trim())issue(name,who+' — full name','Enter the full name.');
+      if(!mail.value.trim())issue(mail,who+' — email','Enter an email address.');
+      else if(!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(mail.value.trim()))issue(mail,who+' — email','Enter a valid email address.');
+      else if(emails.filter(e=>e===emails[i]).length>1)issue(mail,who+' — email','Use a different email for each attendee.');
+      if(!i){
+        const phone=$('[name=phone]',c),church=$('[name=church]',c),v=phone.value.trim(),digits=v.replace(/\D/g,'');
+        if(!v)issue(phone,'Mobile number','Enter your mobile number.');
+        else if(!/^\+?[().\d\s-]+$/.test(v)||!(v.startsWith('+')?digits.length>=7&&digits.length<=15:digits.length===10||/^1\d{10}$/.test(digits)))
+          issue(phone,'Mobile number','Enter a 10-digit number, or an international number beginning with +.');
+        if(!church.value.trim())issue(church,'Church or ministry','Enter your church or ministry.');
+      }
+      const room=$('.rooms select[data-person-id="'+c.dataset.personId+'"]',root);
+      if(!room.value)issue(room,display(c,i)+' — lodging','Choose a lodging option.');
+    });
+    return issues;
+  },read(){
     return {church:get('church'),phone:get('phone'),notes:get('notes'),
       children:$('.children',root).hidden?0:Number(get('children')),
       people:cards().map(c=>{

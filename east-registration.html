@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; base-uri 'none'; form-action 'self' https://*.paypal.com; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <title>Private invitation | Open Bible East</title>
 <link rel="icon" href="/cmc-logo-mark.svg">
 <link rel="stylesheet" href="/east.css">
@@ -29,7 +29,9 @@
 <div class="ratebar" id="rates"></div>
 <p class="muted">House check-in is Wednesday, March 17. Check out Saturday, March 20. Prices cover all three nights.</p>
 </div>
-<form id="registration">
+<form id="registration" novalidate>
+<div id="form-error" role="alert" tabindex="-1" hidden></div>
+<section id="validation" class="validation" aria-live="polite" tabindex="-1" hidden></section>
 <div id="fields"></div>
 <details id="invitation"><summary>Invitation details</summary>
 <label>OBE code (optional)<input id="code" maxlength="60" autocomplete="off" spellcheck="false"></label>
@@ -42,12 +44,13 @@
 <div id="summary"></div>
 <div id="total" class="row"></div>
 <p id="paynote"></p>
-<div id="paypal"></div>
+<div id="paypal"><button type="button" id="pay">Continue to PayPal →</button><small>Secure checkout on PayPal. You will return here to confirm your registration.</small></div>
+<p role="alert" id="error" tabindex="-1" hidden></p>
 <button id="finish" hidden>Complete registration</button>
 <button id="verify" hidden>Check payment status</button>
 <button id="waitlist" hidden>Join waitlist without paying</button>
 </section>
-<p role="alert" id="error" tabindex="-1"></p>
+
 <section class="card" id="done" tabindex="-1" hidden></section>
 </div>
 <footer>Questions or changes? <a href="mailto:george@openbibleeast.org">Email George Williams</a></footer>

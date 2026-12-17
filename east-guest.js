@@ -48,7 +48,7 @@
     syncCodeState('Checking code…');
     try{
       const quote=await post('quote',{form:packet.form,code});
-      packet={form:packet.form,code,total:quote.total};codeInput.value=code;
+      packet={form:packet.form,code,total:quote.total,waitlist:quote.waitlist};codeInput.value=code;
       receipt(packet.form,quote);renderPayment();
       syncCodeState(code?'Code applied.':'Code removed.');
     }catch(e){
@@ -159,6 +159,7 @@
   function renderPayment(){
     const note=$('#paynote');
     $('#payment-panel').hidden=true;$('#finish').hidden=true;$('#waitlist').hidden=true;$('#verify').hidden=true;
+    if(packet.waitlist){note.textContent='Capacity has been reached. Join the waitlist below. No payment is required.';$('#waitlist').hidden=false;return;}
     if(!packet.total){
       note.textContent='Your invitation covers the full amount. Finish below to reserve your place.';
       $('#finish').hidden=false;return;
@@ -357,7 +358,7 @@
     busy=next.disabled=true;
     try{
       packet={form:editor.read(),code:''};
-      const quote=await post('quote',packet);packet.total=quote.total;
+      const quote=await post('quote',packet);packet.total=quote.total;packet.waitlist=quote.waitlist;
       $('#start').hidden=true;review.hidden=false;receipt(packet.form,quote);
       $('h2',review).focus();review.scrollIntoView();
       codeForm.hidden=false;renderPayment();

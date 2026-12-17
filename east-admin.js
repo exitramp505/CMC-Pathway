@@ -117,7 +117,7 @@
           if(!row.refund_pending){
             const input=prompt('Refund amount in dollars (maximum '+money(r.paid)+')',(r.paid/100).toFixed(2));
             if(input===null)return;
-            if(!/^\\d+(\\.\\d{1,2})?$/.test(input)||Number(input)<=0||Math.round(Number(input)*100)>r.paid){status('Invalid refund amount.',true);return;}
+            if(!/^\d+(\.\d{1,2})?$/.test(input)||Number(input)<=0||Math.round(Number(input)*100)>r.paid){status('Invalid refund amount.',true);return;}
             payload.amount=Math.round(Number(input)*100);
             payload.reason=prompt('Reason for refund');if(!payload.reason?.trim())return;
             payload.cancel=payload.amount===r.paid&&confirm('Cancel this registration and release its spaces?');

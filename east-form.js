@@ -69,12 +69,11 @@ function mount(root,f={}){
         }
       }
       if(people.length<12)option('king:add','King room · add attendee');
-      option('Own lodging','Own lodging · $0');
       room.value=data.mate?'king:'+data.mate:data.lodging;
       const hint=document.createElement('small');
       hint.textContent=data.mate?'Shares a king bed with '+display(find(data.mate))+'. '+dollars(rates.king/2)+' each · '+dollars(rates.king)+' total.':
         data.lodging==='Shared room'?'A separate bed in a shared room.':
-        data.lodging==='Own lodging'?'You’ll arrange your own lodging.':'';
+        '';
       room.onchange=()=>{
         const value=room.value;
         if(value==='king:add'){
@@ -97,7 +96,7 @@ function mount(root,f={}){
     const el=document.createElement('section');
     el.className='person card';
     const id=String(++serial);el.dataset.personId=id;
-    state.set(id,{lodging:p.lodging==='Room with spouse'?'King room':p.lodging||'',mate:''});
+    state.set(id,{lodging:p.lodging==='Room with spouse'?'King room':p.lodging==='Own lodging'?'':p.lodging||'',mate:''});
     el.innerHTML='<div class="row"><h2></h2>'+(first?'':'<button class="secondary remove" type="button">Remove</button>')+'</div>'+
       '<div class="grid">'+field('name','Full name',p.name)+field('attendeeEmail',first?'Your email':'Attendee email',p.email,'email',200)+
       (first?field('phone','Mobile number',f.phone,'tel',35)+field('church','Church or ministry',f.church):'')+

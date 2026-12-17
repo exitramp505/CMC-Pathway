@@ -35,7 +35,7 @@ function readForm(f) {
     check(p);
     const pre=one(p.pre,['none',...tracks.map(t=>t[0])]);
     return {name:clean(p.name),email:email(p.email),ticket:'OBE ticket',
-      lodging:one(p.lodging,['Shared room','King room','Own lodging']),pre,
+      lodging:one(p.lodging,['Shared room','King room']),pre,
       track:tracks.find(t=>t[0]===pre)?.[1]||'None',ride:one(p.ride,['Yes','No','Unsure']),
       ...(p.roommate?{roommate:email(p.roommate)}:{})};
   });
@@ -56,7 +56,7 @@ function readForm(f) {
     check(kingGuests.every(p=>p.roommate!==p.email&&kingGuests.some(q=>q.email===p.roommate&&q.roommate===p.email)),
       'Each king room needs two attendees paired with each other.');
   }
-  const adults=people.filter(p=>p.lodging!=='Own lodging').length;
+  const adults=people.length;
   const form={people,church:clean(f.church),phone,contact:people[0].name,email:people[0].email,
     notes:clean(f.notes||'',800,true),kings,children:people.length>1&&adults?one(f.children??0,[0,1,2,3,4]):0};
   return {form,tickets:people.length,beds:adults+form.children,fingerprint:digest(JSON.stringify(people.map(p=>p.email).sort()))};
@@ -72,13 +72,13 @@ async function price(db,b,config){
   check(other.length<=1,'Enter valid invitation codes.');
   if(other.length){
     grant=await result(db.from(covers).select('id,recipients').eq('active',true).eq('code_hash',digest(other[0])).maybeSingle());
-    check(grant && grant.recipients.every(addr=>people.some(p=>p.email===addr && p.lodging!=='Own lodging')),
+    check(grant && grant.recipients.every(addr=>people.some(p=>p.email===addr)),
       'Please check your invitation, lodging selections and attendee emails, or contact George.');
   }
   check(!(roomCode&&grant),'Use either the lodging discount or personalized sponsorship, not both.');
   const covered=new Set(grant?.recipients||[]);
   if(roomCode){
-    const first=people.find(p=>p.lodging!=='Own lodging');
+    const first=people[0];
     check(first,'Choose lodging before applying the lodging code.');
     covered.add(first.email);
     if(first.lodging==='King room')covered.add(first.roommate);
@@ -168,7 +168,7 @@ async function checkout(db,b,config,ip){
   const {enabled,client,sandbox}=pp.config();
   if(b.action==='open'){
     const ticketIncluded=typeof b.code==='string' && b.code.toUpperCase()===config.ticket_code;
-    return reply(200,{open:true,tracks,rates,client,sandbox,ticketIncluded});
+    return reply(200,{open:true,tracks,rates,client,sandbox,ticketIncluded,trip:{houseUrl:'https://mastervacationhomes.com/stay/6265-sand-skipper-road-396882'}});
   }
   if(['quote','begin','waitlist'].includes(b.action)){
     const record=await price(db,b,config);

@@ -12,6 +12,17 @@
   if(location.hash&&rawEntry!==invite&&/^(?:[a-f0-9]{24}|[a-f0-9]{48})$/.test(invite))history.replaceState(null,'',location.pathname+location.search+'#'+invite);
   const gate=$('#gate'),form=$('#registration'),review=$('#review'),error=$('#error'),formError=$('#form-error'),edit=$('#edit'),next=$('#next'),pay=$('#pay'),validation=$('#validation');
   const initial=location.origin+location.pathname;
+  const overview=$('#overview'),formHero=$('#form-hero'),start=$('#start');
+  function showTrip(move=false){
+    overview.hidden=false;formHero.hidden=start.hidden=review.hidden=true;
+    if(move){$('#trip-title').focus({preventScroll:true});window.scrollTo(0,0);}
+  }
+  function showForm(move=false){
+    overview.hidden=true;formHero.hidden=false;start.hidden=false;
+    if(move){$('#registration-title').focus({preventScroll:true});window.scrollTo(0,0);}
+  }
+  for(const button of all('[data-start-registration]'))button.onclick=()=>showForm(true);
+  $('#trip-back').onclick=()=>showTrip(true);
   const post=(action,args={})=>api({invite,action,...args});
   const codeForm=$('#codeForm'),codeInput=$('#code'),codeStatus=$('#codeStatus'),applyCode=$('#applyCode'),removeCode=$('#removeCode');
   let packet,session,editor,busy=false,validationActive=false;
@@ -380,7 +391,7 @@
     }
     storeSession({...previous,approved:true});
     history.replaceState(null,'',initial);
-    gate.hidden=true;$('#app').hidden=false;$('#start').hidden=true;review.hidden=false;edit.disabled=true;
+    gate.hidden=true;$('#app').hidden=false;overview.hidden=true;formHero.hidden=false;start.hidden=true;review.hidden=false;edit.disabled=true;
     $('h2',review).textContent='Confirming your registration';
     $('#payment-panel').hidden=true;$('#total').innerHTML=previous.packet?.total!=null?'<span>Total due</span><strong>'+dollars(previous.packet.total)+'</strong>':'';
     await finish('capture');
@@ -396,6 +407,13 @@
   }catch(e){gate.textContent=e.message;return;}
   const {rates}=catalog;
   gate.hidden=true;$('#app').hidden=false;document.title='Exponential 2027 | Open Bible East';
+  for(const element of all('[data-trip-rate]',overview))element.textContent=dollars(rates[element.dataset.tripRate]);
+  if(catalog.trip?.houseUrl){
+    const link=$('#trip-house-link');
+    // The property link is issued only after the invitation is validated.
+    link.href=catalog.trip.houseUrl;link.hidden=false;
+  }
+  if(previous?.order)showForm();else showTrip();
   $('#rates').innerHTML=[[rates.admission,'Conference ticket'],[rates.shared,'Shared room per adult'],[rates.king,'King room for two']].map(([n,s])=>'<div><b>'+dollars(n)+'</b>'+s+'</div>').join('');
   // Restore only a previously entered code in a cancelled checkout, not a URL-supplied code.
   codeInput.value=previous?.invite===invite&&previous?.order?previous?.packet?.code||'':'';

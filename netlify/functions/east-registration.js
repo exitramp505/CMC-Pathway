@@ -26,7 +26,7 @@ function email(s) {
 const {tracks,rates}=require('./_east-options');
 const pp=require('./_east-paypal');
 const covers='cmc_east_coverage';
-const full=select+',checkout,hold_until,order_id,capture_id,total_cents,pricing,coverage_id';
+const full=select+',checkout,hold_until,order_id,capture_id,total_cents,pricing,coverage_id,refunds,refund_pending';
 const ref=row=>row.id.slice(0,8).toUpperCase();
 const usd=cents=>'$'+(cents/100).toFixed(2);
 function readForm(f) {
@@ -308,6 +308,35 @@ exports.handler=async event=>{
       return reply(200,{config:await result(db.from(settings).update(patch).eq('id',1).select().single())});
     }
     check(typeof b.id==='string' && /^[a-f\d-]{36}$/.test(b.id));
+    if(b.action==='refund'){
+      let row=await result(db.from(requests).select(full).eq('id',b.id).single());
+      check(row.checkout==='paid'&&row.capture_id,'No captured online payment.');
+      let p=row.refund_pending;
+      if(!p){
+        check(b.revision===row.revision,'Refresh before issuing a refund.',409);
+        check(Number.isSafeInteger(b.amount)&&b.amount>0&&b.amount<=row.review.paid,'Invalid refund amount.');
+        check(!b.cancel||b.amount===row.review.paid,'Cancellation requires refunding the remaining payment.');
+        p={key:randomBytes(16).toString('hex'),amount:b.amount,reason:clean(b.reason,300),cancel:!!b.cancel,created:new Date().toISOString()};
+        row=await result(db.from(requests).update({refund_pending:p,revision:row.revision+1}).eq('id',row.id).eq('revision',row.revision).is('refund_pending',null).select(full).maybeSingle());
+        check(row,'Another operation is in progress. Refresh.',409);
+      }
+      const provider=await pp.paypal();
+      check(p.provider_id||Date.now()-Date.parse(p.created)<5*3600000,'Refund needs manual PayPal reconciliation. Do not issue another refund.',409);
+      let refund;
+      try{refund=p.provider_id?await provider.getRefund(p.provider_id):await provider.refund(row,p);}
+      catch{check(false,'Refund outcome unknown. Refresh and resume the existing refund; do not issue another.',409);}
+      check(refund.id&&refund.amount?.currency_code==='USD'&&refund.amount.value===(p.amount/100).toFixed(2),'Refund requires manual reconciliation.',409);
+      if(refund.status!=='COMPLETED'){
+        await result(db.from(requests).update({refund_pending:{...p,provider_id:refund.id,status:refund.status}}).eq('id',row.id).eq('revision',row.revision));
+        return reply(200,{pending:true});
+      }
+      const entry={...p,provider_id:refund.id,status:'COMPLETED',completed:new Date().toISOString()};
+      const saved=await result(db.from(requests).update({refunds:[...(row.refunds||[]),entry],refund_pending:null,review:{...row.review,paid:row.review.paid-p.amount},stage:p.cancel?'Cancelled':row.stage,revision:row.revision+1}).eq('id',row.id).eq('revision',row.revision).select(full).maybeSingle());
+      check(saved,'Refund processed; refresh to reconcile.',409);
+      let emailed=false;
+      try{const mail=await new Resend(process.env.RESEND_API_KEY).emails.send({from:'Church Multiplication Collective <'+process.env.FROM_EMAIL.replace(/^.*<([^>]+)>\\s*$/,'$1').trim()+'>',to:row.form.email,replyTo:owner,subject:'Exponential 2027 refund confirmation',text:'Your refund of '+usd(p.amount)+' has been issued to your original payment method.'+(p.cancel?' Your registration has been cancelled.':' Your registration remains active.')},{idempotencyKey:'east-refund-'+p.key});emailed=!!mail.data?.id;}catch{}
+      return reply(200,{row:saved,emailed});
+    }
     if(b.action==='retry'){
       const row=await result(db.from(requests).select(full).eq('id',b.id).single());
       check(row.stage!=='Cancelled','This registration has been cancelled.');
@@ -316,6 +345,7 @@ exports.handler=async event=>{
     check(b.action==='review' && Number.isSafeInteger(b.revision));
     const patch={review:review(b.review),revision:b.revision+1,stage:one(b.stage,['Pending','Approved','Cancelled','Waitlisted'])};
     const original=await result(db.from(requests).select(full).eq('id',b.id).single());
+    check(!original.refund_pending,'Resolve the pending refund before editing.');
     check(!['held','capturing'].includes(original.checkout),'Checkout is still in progress.');
     if(['paid','covered'].includes(original.checkout)){
       check(!b.form && patch.stage===original.stage,'Contact the payer before changing a completed booking.');

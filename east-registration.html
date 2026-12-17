@@ -17,14 +17,70 @@
 <main>
 <div id="gate" class="card" role="status">Checking your invitation…</div>
 <div id="app" hidden>
-<section class="hero">
+<section id="overview" aria-labelledby="trip-title" hidden>
+<section class="hero trip-hero">
+<div class="eyebrow">Open Bible East · Orlando, Florida</div>
+<h1 id="trip-title" tabindex="-1">Exponential <span>2027</span></h1>
+<p class="trip-theme">The End of Leading Alone</p>
+<p class="trip-subtitle">A few days to learn, connect and grow together as leaders on mission.</p>
+<div class="trip-dates"><strong>March 17–20, 2027</strong><span>Conference March 18–20 · Option 2</span></div>
+<button type="button" class="trip-start" data-start-registration>Start registration →</button>
+</section>
+<div class="trip-sections">
+<section class="card trip-conference">
+<div class="trip-overline">The conference</div>
+<h2>Grow together. Multiply together.</h2>
+<p>Exponential Global brings church leaders together to explore church planting, disciple-making and multiplication. This year's theme focuses on moving from isolated leadership toward friendship and shared mission.</p>
+<div class="trip-metrics"><div><strong>5</strong><span>Main sessions</span></div><div><strong>4</strong><span>Workshop sessions</span></div><div><strong>250+</strong><span>Workshop choices</span></div></div>
+<div class="trip-venue"><strong>First Baptist Orlando</strong><span>3000 S John Young Pkwy, Orlando, FL 32805</span><a href="https://exponential.org/global-2027/" target="_blank" rel="noopener noreferrer">Explore speakers, workshops &amp; the full conference schedule ↗</a></div>
+</section>
+<section class="card trip-itinerary">
+<div class="trip-overline">Our itinerary</div>
+<h2>Four days in Orlando</h2>
+<div class="trip-day"><div class="trip-date"><span>WED</span><strong>17</strong></div><div><h3>Travel &amp; settle in</h3><p>Arrive in Orlando. Check in at the group house after 4 PM.</p></div></div>
+<div class="trip-day"><div class="trip-date"><span>THU</span><strong>18</strong></div><div><h3>Pre-conference &amp; opening day</h3><p>Optional pre-conference 9–11:30 AM. Main conference begins at 12:30 PM and concludes for the day at 5:30 PM.</p></div></div>
+<div class="trip-day"><div class="trip-date"><span>FRI</span><strong>19</strong></div><div><h3>Conference &amp; workshops</h3><p>A full day of sessions, practical workshops and time to connect with other leaders.</p></div></div>
+<div class="trip-day"><div class="trip-date"><span>SAT</span><strong>20</strong></div><div><h3>Final sessions &amp; travel home</h3><p>House checkout before 10 AM. Conference ends at 11:45 AM; plan your return travel afterward.</p></div></div>
+<small>All times are Eastern. Conference schedule is subject to change.</small>
+</section>
+<section class="card trip-lodging">
+<div class="trip-overline">Where we're staying</div>
+<h2>Our Orlando home base</h2>
+<p>We have reserved a vacation home at Paradiso Grande for three nights, March 17–20. Staying together gives our group time to connect outside the conference.</p>
+<div class="trip-house"><strong>8 bedrooms · 8 bathrooms</strong><span>Full kitchen, living space, Wi-Fi, laundry and private pool.</span><a id="trip-house-link" target="_blank" rel="noopener noreferrer" hidden>View the house &amp; photos ↗</a></div>
+<p class="muted">Choose shared or king-room lodging during registration, or arrange your own stay. We'll share arrival instructions and coordinate room assignments closer to the trip.</p>
+</section>
+<section class="card trip-costs">
+<div class="trip-overline">Registration &amp; cost</div>
+<h2>Plan your trip</h2>
+<div class="trip-cost"><div><strong>Conference ticket</strong><small>Per attendee</small></div><b data-trip-rate="admission"></b></div>
+<div class="trip-cost"><div><strong>Shared room</strong><small>Per adult · all three nights</small></div><b data-trip-rate="shared"></b></div>
+<div class="trip-cost"><div><strong>King room for two</strong><small>All three nights · two adults sharing a king bed</small></div><b data-trip-rate="king"></b></div>
+<div class="trip-cost"><div><strong>Own lodging</strong><small>Arrange your own accommodations</small></div><b>$0</b></div>
+<div class="trip-cost"><div><strong>Optional pre-conference</strong><small>Per attendee · select a topic in the form</small></div><b data-trip-rate="pre"></b></div>
+<div class="trip-code"><strong>Have an invitation code?</strong><p>Open Bible East has secured tickets for our group. Enter your invitation code at checkout to apply your credit before paying.</p></div>
+</section>
+<section class="card trip-travel">
+<div class="trip-overline">Getting there</div>
+<h2>Travel &amp; meals</h2>
+<p>If flying, plan to arrive at Orlando International Airport (MCO) on Wednesday, March 17. The conference finishes at 11:45 AM on Saturday, so allow time for airport travel and security when booking your return.</p>
+<p>Tell us if you need an airport ride when you register. We'll coordinate ride plans with the group as travel details are confirmed. Airfare and meals are not included in the registration prices.</p>
+</section>
+<section class="trip-ready">
+<div><h2>Ready to join us?</h2><p>Register yourself and add a spouse or another attendee. Choose your lodging, select any pre-conference add-on, then review your total and pay.</p></div>
+<button type="button" class="trip-start" data-start-registration>Continue to registration →</button>
+</section>
+</div>
+</section>
+<section class="hero" id="form-hero" hidden>
 <div class="eyebrow">Open Bible East &nbsp; / &nbsp; Orlando, FL</div>
 <h1>Exponential <span>2027</span></h1>
 <p>March 18–20 &nbsp; · &nbsp; First Baptist Orlando</p>
 </section>
-<div id="start">
+<div id="start" hidden>
+<button type="button" id="trip-back" class="trip-back">← Trip overview</button>
 <div class="intro">
-<h2>Join us in Orlando</h2>
+<h2 id="registration-title" tabindex="-1">Join us in Orlando</h2>
 <p id="welcome">Each attendee starts with a main conference ticket. Choose your lodging and any pre-conference sessions below.</p>
 <div class="ratebar" id="rates"></div>
 <p class="muted">House check-in is Wednesday, March 17. Check out Saturday, March 20. Prices cover all three nights.</p>

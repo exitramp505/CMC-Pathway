@@ -168,7 +168,7 @@ async function checkout(db,b,config,ip){
   const {enabled,client,sandbox}=pp.config();
   if(b.action==='open'){
     const ticketIncluded=typeof b.code==='string' && b.code.toUpperCase()===config.ticket_code;
-    return reply(200,{open:true,tracks,rates,client,sandbox,ticketIncluded});
+    return reply(200,{open:true,tracks,rates,client,sandbox,ticketIncluded,trip:{houseUrl:'https://mastervacationhomes.com/stay/6265-sand-skipper-road-396882'}});
   }
   if(['quote','begin','waitlist'].includes(b.action)){
     const record=await price(db,b,config);

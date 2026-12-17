@@ -9,6 +9,10 @@ const checkoutUI=readFileSync(join(__dirname,'../east-guest.js'),'utf8');
 assert.doesNotMatch(checkoutHTML,/<paypal-button|<paypal-basic-card-button/);
 assert.doesNotMatch(checkoutUI,/paypal-payments|paypal-guest-payments|createPayPalOneTimePaymentSession/);
 assert.match(checkoutHTML,/<apple-pay-button/);
+assert.match(checkoutHTML,/<section id="overview"[^>]*hidden/);
+assert.match(checkoutHTML,/<div id="start" hidden>/);
+assert.match(checkoutUI,/if\(previous\?\.order\)showForm\(\);else showTrip\(\)/);
+assert.doesNotMatch(checkoutHTML,/mastervacationhomes\.com/);
 const config={ticket_code:'EAST-TEST',id:1,invite:'a'.repeat(48),active:true,closes_at:'2099-01-01'};
 const rows=[],sent=[],credits=[];
 function from(table){
@@ -60,8 +64,8 @@ if(require.main===module)(async()=>{
     const r=await call({action,invite,...args},admin);assert.equal(r.statusCode,status,action+' '+r.body);return JSON.parse(r.body);
   };
   for(const action of ['list','review','add','retry','rotate','toggle','issue','revoke','reconcile','submit'])await check(action,{},403);
-  await check('open',{invite:'b'.repeat(48)},403);
-  const offer=await check('open');assert(!JSON.stringify(offer).includes('test-secret'));
+  assert(!JSON.stringify(await check('open',{invite:'b'.repeat(48)},403)).includes('mastervacationhomes.com'));
+  const offer=await check('open');assert(!JSON.stringify(offer).includes('test-secret'));assert.match(offer.trip.houseUrl,/^https:\/\/mastervacationhomes\.com\/stay\//);
   await check('quote',{form:{...form,people:[]}},400);
   await check('quote',{form:{...form,people:form.people.concat(form.people)}},400);
   assert.equal((await check('quote',{form})).total,41900);

@@ -106,3 +106,48 @@ details.archive{background:transparent;box-shadow:none;border-style:dashed}
 details.archive>summary{color:#4f6368}
 @media(max-width:760px){.dash-head{flex-direction:column;align-items:stretch}.dash-head .buttons{justify-content:flex-start}}
 @media(max-width:540px){details.request>summary{align-items:flex-start}details.request>summary .badge{margin-left:0;text-align:left}details.settings>summary{flex-wrap:wrap}details.settings>summary span{margin-left:0;flex-basis:100%}.admin .review .grid,#capacityForm .grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Invitation-only trip overview. Existing form and admin layouts remain unchanged. */
+main:has(#overview:not([hidden])){width:min(960px,92%)}
+.trip-hero{padding:clamp(30px,6vw,58px) clamp(24px,6vw,58px);background-image:linear-gradient(90deg,#293d48 0%,#293d48 39%,#293d4890 60%,#293d4800 78%),url("/east-sun.svg");background-position:center,right bottom;background-size:100% 100%,auto 85%;min-height:360px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.trip-hero h1{font-size:clamp(2.7rem,6vw,3.8rem);margin:12px 0 2px}
+.trip-hero .trip-theme{font-size:clamp(1.2rem,3vw,1.65rem);font-weight:700;letter-spacing:-.025em;margin:6px 0 10px;color:#ffe2ae}
+.trip-hero .trip-subtitle{max-width:390px;margin:0 0 18px;color:#fffaf1;font-size:1rem}
+.trip-dates{display:grid;gap:2px;margin:0 0 22px}.trip-dates strong{font-size:1.12rem;color:white}.trip-dates span{color:#e3ece9;font-size:.9rem}
+.trip-start{background:var(--ember);min-height:50px;border-radius:10px;padding:12px 21px;white-space:normal}
+.trip-sections{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:20px;align-items:start}
+.trip-sections>.card{margin:0;padding:clamp(20px,3vw,29px);height:100%;min-width:0}
+.trip-overline{font-size:.76rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:#286c63;margin-bottom:9px}
+.trip-sections h2{font-size:clamp(1.35rem,2.6vw,1.7rem);margin-bottom:12px}
+.trip-sections h3{font-size:1rem;letter-spacing:-.01em;margin-bottom:4px}
+.trip-sections p{font-size:.94rem;line-height:1.6;margin:0 0 12px}
+.trip-sections p:last-child{margin-bottom:0}
+.trip-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:15px 0;margin:17px 0}
+.trip-metrics div{display:grid;gap:3px}.trip-metrics strong{font-size:1.7rem;line-height:1.2;color:#286c63}.trip-metrics span{font-size:.77rem;line-height:1.3;font-weight:600}
+.trip-venue,.trip-house{display:grid;gap:5px}.trip-venue span,.trip-house span{font-size:.87rem;color:#4f6368}.trip-venue a,.trip-house a{margin-top:6px;font-weight:650;font-size:.86rem}
+.trip-day{display:grid;grid-template-columns:48px minmax(0,1fr);gap:13px;border-bottom:1px solid var(--line);padding:12px 0;align-items:start}
+.trip-day:first-of-type{padding-top:0}.trip-day:last-of-type{margin-bottom:11px}
+.trip-date{display:grid;place-items:center;gap:1px;background:#e2eeea;color:#285e5a;border-radius:10px;padding:7px 4px;line-height:1.12}
+.trip-date span{font-size:.7rem;font-weight:750;letter-spacing:.06em}.trip-date strong{font-size:1.4rem}
+.trip-day p{font-size:.86rem;line-height:1.48}
+.trip-house{background:#f2eee2;border:1px solid var(--line);padding:16px;border-radius:12px;margin:17px 0}
+.trip-lodging .muted,.trip-cost small{font-size:.82rem;color:#4f6368}
+.trip-cost{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:1px solid var(--line);padding:9px 0;line-height:1.35;font-size:.9rem}
+.trip-cost small{display:block;margin-top:3px}.trip-cost b{white-space:nowrap;font-size:1.03rem}
+.trip-code{background:#e8f1ed;border-radius:10px;padding:13px;margin-top:15px;font-size:.88rem}.trip-code p{font-size:.84rem;margin-top:4px}
+.trip-travel,.trip-ready{grid-column:1/-1}
+.trip-ready{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:24px 28px;border-radius:18px;background:#e2ede7;border:1px solid #c5d9cf}
+.trip-ready h2{margin-bottom:5px}.trip-ready p{max-width:560px;font-size:.9rem;color:#354e51}.trip-ready .trip-start{flex-shrink:0}
+.trip-back{background:none;color:#285e5a;border:0;padding:12px 2px 0;min-height:44px;font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
+#start:has(.trip-back) .intro{margin-top:12px}
+@media(max-width:680px){
+  .trip-sections{grid-template-columns:minmax(0,1fr);gap:12px}
+  .trip-hero{background-image:url("/east-sun.svg");background-position:right bottom;background-size:auto 30%;padding:28px 22px 145px;min-height:0}
+  .trip-hero h1{font-size:clamp(2rem,8.3vw,3rem);margin-top:10px}
+  .trip-hero .trip-subtitle{max-width:100%;font-size:.92rem}
+  .trip-hero .trip-theme{font-size:1.16rem}
+  .trip-dates{margin-bottom:17px}
+  .trip-ready{flex-direction:column;align-items:stretch;padding:20px;gap:15px}
+  .trip-ready button{width:100%}
+}
+@media(max-width:380px){.trip-hero{background-size:auto 27%;padding-bottom:136px}.trip-hero .trip-start{width:100%}}

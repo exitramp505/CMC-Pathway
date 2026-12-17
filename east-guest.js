@@ -81,9 +81,9 @@
   function done(data){
     storeSession(null);try{sessionStorage.removeItem('obe27Invite');}catch{}clearErrors();$('#start').hidden=review.hidden=true;
     const end=$('#done');end.hidden=false;
-    end.innerHTML='<h2>'+(data.stage==='Waitlisted'?'You’re on the waitlist':'You’re registered with Open Bible East')+'</h2><strong>Reference '+esc(data.ref)+'</strong><p>'+
+    end.innerHTML='<h2>'+(data.stage==='Waitlisted'?'You’re on the waitlist':'You’re registered with Open Bible East')+'</h2><p>'+
       (data.stage==='Waitlisted'?'No payment was taken. We’ll contact you if space opens up.':(data.paid?'Payment received · '+dollars(data.paid):'No payment is due.')+' We’ll follow up with your conference ticket details.')+
-      '</p><p>'+(data.receipt?'We sent a confirmation to the first attendee.':'Please save your reference. We couldn’t confirm email delivery.')+'</p>';
+      '</p><p>'+(data.receipt?'We sent a confirmation to the first attendee.':'We couldn’t confirm email delivery. Please contact George if you need assistance.')+'</p>';
     end.focus();
   }
   function line(label,cost,credit=false){return '<div class="fee'+(credit?' credit':'')+'"><span>'+esc(label)+'</span><b>'+(credit?'−':'')+dollars(cost)+'</b></div>';}

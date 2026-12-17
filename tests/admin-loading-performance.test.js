@@ -156,8 +156,8 @@ async function testGuestPaths(){
 }
 async function main(){
   for(const [page,script,version] of [
-    ['task-plans.html','task-plans.js',3],['events.html','events.js',128],
-    ['coach.html','coach.js',131],['course-builder.html','course-builder.js',106],
+    ['task-plans.html','task-plans.js',3],['events.html','events.js',129],
+    ['coach.html','coach.js',131],['course-builder.html','course-builder.js',107],
     ['leader.html','leader.js',118]
   ]){
     assert.ok(read(page).includes(script+'?v='+version),page+' must load updated code');

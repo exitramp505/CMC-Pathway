@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>East registration | CMC Pathway</title>
+<link rel="icon" href="/cmc-logo-mark.svg">
+<link rel="stylesheet" href="/east.css">
+</head>
+<body class="admin">
+<header><a href="/events.html"><img src="/cmc-logo-mark.svg" width="42" height="42" alt="">CMC Pathway &nbsp; / &nbsp; Events</a><span>Open Bible East</span></header>
+<main>
+<p id="status" role="status">Checking administrator access…</p>
+<div id="panel" hidden>
+<h1>Exponential 2027</h1>
+<p>Orlando &nbsp; · &nbsp; March 18–20 &nbsp; · &nbsp; House check-in March 17</p>
+<section class="card">
+<div class="row"><h2 id="state"></h2><button type="button" id="toggle" class="secondary"></button></div>
+<label>Send this private link only to invited groups<input type="text" id="link" readonly></label>
+<div class="buttons"><button id="copy">Copy link</button><a target="_blank" rel="noreferrer" id="preview" class="button secondary">View form ↗</a><button class="secondary" id="rotate">Replace link</button></div>
+<p class="muted">Anyone with this link can submit a request. Replacing it disables the previous link. Requests close March 18 at midnight Eastern.</p>
+</section>
+<div class="stats" id="stats"></div>
+<p class="muted">Only approved groups count against capacity. Verify sleeping arrangements before approval. House totals include children.</p>
+<div class="row"><h2>Registration requests</h2><div class="buttons"><button class="secondary" id="refresh">Refresh</button><button id="add">Add group</button></div></div>
+<form id="manual" hidden><div id="entry"></div><div class="buttons"><button>Save without emailing</button><button type="button" id="cancel" class="secondary">Cancel</button></div></form>
+<p>Use <a href="https://www.paypal.com/invoice/create" rel="noopener noreferrer" target="_blank">PayPal Invoicing ↗</a> in the OBE account or record a check. Saving a review only updates Pathway. Follow up with each group separately.</p>
+<div id="rows"></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.4"></script>
+<script src="/auth.js?v=135"></script>
+<script src="/east-form.js"></script>
+<script src="/east-admin.js"></script>
+</body>
+</html>

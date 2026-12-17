@@ -62,6 +62,8 @@
         throw new Error('Your event management permissions could not be verified.');
       }
       profile = data.viewer;
+      const desk = document.getElementById("eastDesk");
+      if (desk) desk.hidden = !(profile.account_role === "cmc_admin" && profile.email?.toLowerCase() === "george@openbibleeast.org");
       events = data.events || [];
       participants = data.participants || [];
       invitations = data.invitations || [];

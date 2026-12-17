@@ -18,10 +18,12 @@
     finally{busy=false;}
   }
   function links(){
-    const closed=!config.active||Date.parse(config.closes_at)<=Date.now();
-    $('#state').textContent=closed?'Registration paused':'Private registration open';
+    const past=Date.parse(config.closes_at)<=Date.now();
+    const pill=$('#state');
+    pill.textContent=past?'Closed':config.active?'Open':'Paused';
+    pill.dataset.kind=past?'closed':config.active?'open':'paused';
     $('#toggle').textContent=config.active?'Pause requests':'Resume requests';
-    $('#toggle').disabled=Date.parse(config.closes_at)<=Date.now();
+    $('#toggle').disabled=past;
     const url=location.origin+'/expo#'+config.invite.slice(0,24);
     $('#ticketCode').value=config.ticket_code;
     $('#link').value=url;$('#preview').href=$('#link').value;
@@ -29,39 +31,57 @@
   function stats(){
     const approved=rows.filter(r=>r.stage==='Approved'||['held','capturing'].includes(r.checkout));
     const sum=f=>approved.reduce((n,r)=>n+f(r),0);
+    const pending=rows.filter(r=>r.stage==='Pending'&&r.checkout==='manual').length;
+    const waiting=rows.filter(r=>r.stage==='Waitlisted').length;
     $('#stats').innerHTML=[
-      [sum(r=>r.tickets)+' / '+config.ticket_limit,'OBE tickets'],
+      [sum(r=>r.tickets)+' / '+config.ticket_limit,'Tickets'],
       [sum(r=>r.beds)+' / '+config.guest_limit,'House guests'],
-      [rows.filter(r=>r.stage==='Pending'&&r.checkout==='manual').length+' pending',rows.filter(r=>r.stage==='Waitlisted').length+' waitlisted'],
-      [money(sum(r=>r.stage==='Approved'?Math.max(0,balance(r.review)):0)),'Due from approved groups'],
-      [money(rows.reduce((n,r)=>n+(r.review.paid||0),0)),'Net payments received'],
-      [money(rows.reduce((n,r)=>n+(r.refunds||[]).reduce((a,p)=>a+p.amount,0),0)),'Refunds issued']
-    ].map(([v,l])=>'<div><strong>'+esc(v)+'</strong>'+l+'</div>').join('');
+      [pending+' to review',waiting+' waitlisted'],
+      [money(sum(r=>r.stage==='Approved'?Math.max(0,balance(r.review)):0)),'Due']
+    ].map(([v,l])=>'<div><strong>'+esc(v)+'</strong>'+esc(l)+'</div>').join('');
+    const paid=rows.reduce((n,r)=>n+(r.review.paid||0),0);
+    const refunded=rows.reduce((n,r)=>n+(r.refunds||[]).reduce((a,p)=>a+p.amount,0),0);
+    $('#ledger').textContent='Payments received '+money(paid)+' · Refunds '+money(refunded);
+  }
+  function badge(row){
+    const due=balance(row.review);
+    const head=row.tickets+' ticket'+(row.tickets===1?'':'s')+' · '+row.beds+' staying';
+    if(row.stage==='Cancelled')return 'Cancelled · archived';
+    if(row.checkout==='held')return 'Checkout open · '+head;
+    if(row.checkout==='capturing')return 'Verifying payment · '+head;
+    if(row.checkout==='covered')return 'Covered · '+head;
+    if(row.checkout==='paid')return 'Paid '+money(row.review.paid)+(due>0?' · '+money(due)+' due':'')+' · '+head;
+    return row.stage+' · '+head+' · '+(due<0?'Overpaid '+money(-due):money(due)+' due');
   }
   function renderRow(row){
     const r=row.review, title=row.form.church+' · '+row.form.contact;
     const el=document.createElement('details');
+    el.className='request';
     const code=row.id.slice(0,8).toUpperCase();
-    el.innerHTML='<summary>'+esc(title)+'<span>'+esc(row.stage)+' · '+row.tickets+' tickets · '+row.beds+' staying</span></summary>'+
-      '<p class="muted">'+code+' · '+new Date(row.created_at).toLocaleDateString('en-US')+' · Receipt '+(row.receipt?'sent':'unsent')+' · Admin notice '+(row.notice?'sent':'unsent')+'</p>'+
-      '<div class="info">'+describe(row.form)+'</div><div class="buttons"><button class="secondary edit">Edit attendee details</button><button class="secondary retry">Send missing receipts</button></div>'+
-      '<form><div class="correction"></div><div class="line grid">'+
+    const when=new Date(row.created_at).toLocaleDateString('en-US');
+    el.innerHTML='<summary><span class="who">'+esc(title)+'</span><span class="badge">'+esc(badge(row))+'</span></summary>'+
+      '<div class="request-body">'+
+      '<p class="muted">'+code+' · '+when+' · Receipt '+(row.receipt?'sent':'unsent')+' · Admin notice '+(row.notice?'sent':'unsent')+'</p>'+
+      '<details class="fold"><summary>Attendees <span>'+(row.form.people||[]).length+'</span></summary>'+
+      '<div class="info">'+describe(row.form)+'</div><div class="buttons"><button type="button" class="secondary edit">Edit attendee details</button><button type="button" class="secondary retry">Send missing receipts</button></div>'+
+      '<div class="correction"></div></details>'+
+      '<form><details class="fold review"><summary>Charges and payment</summary><div class="line grid">'+
       selectField('stage','Request status',['Pending','Approved','Waitlisted','Cancelled'],row.stage)+
       field('rooms','Room / bed assignments',r.rooms,'text',400,true)+
       selectField('payment','Payment method',['Unbilled','PayPal','Check','Sponsored','Other'],r.method)+
       Object.entries(keys).map(([k,label])=>'<label>'+label+' ($)<input name="'+k+'" type="number" min="0" max="100000" step="0.01" inputmode="decimal" required value="'+((r[k]||0)/100).toFixed(2)+'"></label>').join('')+
       field('invoice','Invoice or check reference',r.invoice,'text',150,true)+
-      '<label class="full">Internal notes and payment history<textarea name="memo" rows="2" maxlength="1000">'+esc(r.memo)+'</textarea></label>'+
-      '<output class="full"></output></div><div class="buttons"><button>Save review</button><button class="secondary bill" type="button">Copy invoice details</button></div><p class="muted">Enter cumulative payments. Record dates and refunds in the notes. Never enter card or bank numbers.</p></form>';
+      '<label class="full">Internal notes<textarea name="memo" rows="2" maxlength="1000">'+esc(r.memo)+'</textarea></label>'+
+      '<output class="full"></output></div><div class="buttons"><button>Save review</button><button class="secondary bill" type="button">Copy invoice details</button></div><p class="muted">Enter the total received so far. Refund card payments with Issue refund. Do not enter card or bank numbers.</p></details></form></div>';
     if(['held','capturing'].includes(row.checkout)){
       $('form',el).remove();$('.buttons',el).remove();
       const msg=document.createElement('p');
       msg.textContent=row.checkout==='held'?'PayPal checkout open until '+new Date(row.hold_until).toLocaleTimeString():'Payment verification pending · '+row.order_id;
-      el.append(msg);
+      $('.request-body',el).append(msg);
       if(row.checkout==='capturing'){
         const verify=document.createElement('button');verify.textContent='Check with PayPal';
         verify.onclick=()=>run(async()=>{const result=await call({action:'reconcile',id:row.id});await load();return result.released?'Unpaid order closed.':'Payment verified.';});
-        el.append(verify);
+        $('.request-body',el).append(verify);
       }
       return el;
     }
@@ -79,7 +99,7 @@
         const {row:saved}=await call({action:'retry',id:row.id});
         row.receipt=saved.receipt;row.notice=saved.notice;
         retry.hidden=row.receipt&&row.notice;
-        $('p.muted',el).textContent=code+' · Receipt '+(row.receipt?'sent':'unsent')+' · Admin notice '+(row.notice?'sent':'unsent');
+        $('p.muted',el).textContent=code+' · '+when+' · Receipt '+(row.receipt?'sent':'unsent')+' · Admin notice '+(row.notice?'sent':'unsent');
         return retry.hidden?'Both emails accepted.':'Some email could not be sent. Verify sender settings.';
       });
     };
@@ -103,12 +123,15 @@
     if(['paid','covered'].includes(row.checkout)){
       $('.edit',el).hidden=$('.bill',el).hidden=true;
       for(const input of all('input,select',form)) if(input.name!=='rooms')input.disabled=true;
-      $('summary span',el).textContent=(row.checkout==='paid'?'Paid · '+money(row.review.paid):'Covered')+' · '+row.tickets+' tickets · '+row.beds+' staying';
     }
+    const tail=document.createElement('div');tail.className='buttons';
     if(row.checkout==='paid'){
-      const section=document.createElement('section');section.className='line';
       const history=row.refunds||[];
-      section.innerHTML='<h3>Refunds</h3><p>Refunded: '+money(history.reduce((n,p)=>n+p.amount,0))+' · Net payment: '+money(r.paid)+'</p>'+history.map(p=>'<p>'+esc(money(p.amount)+' · '+p.completed+' · '+p.reason)+'</p>').join('');
+      if(history.length){
+        const section=document.createElement('details');section.className='fold';
+        section.innerHTML='<summary>Refund history <span>'+history.length+'</span></summary><p>Refunded '+money(history.reduce((n,p)=>n+p.amount,0))+' · Net payment '+money(r.paid)+'</p>'+history.map(p=>'<p>'+esc(money(p.amount)+' · '+p.completed+' · '+p.reason)+'</p>').join('');
+        $('.request-body',el).append(section);
+      }
       if(r.paid>0||row.refund_pending){
         const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=row.refund_pending?'Resume pending refund':'Issue refund';
         button.onclick=()=>{
@@ -124,30 +147,36 @@
             if(!confirm('Issue '+money(payload.amount)+' to the original payment method? '+(payload.cancel?'Registration will be cancelled.':'Registration stays active; refunded money becomes outstanding balance.')))return;
           }else if(!confirm('Resume the existing refund without creating a new request?'))return;
           run(async()=>{const result=await call(payload);await load();return result.pending?'Refund pending at PayPal. Resume later.':result.emailed?'Refund completed and email sent.':'Refund completed; email delivery not confirmed.';});
-        };section.append(button);
+        };tail.append(button);
       }
-      el.append(section);
     }
     if(row.stage!=='Cancelled'){
-      const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Cancel and archive registration';
+      const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Cancel and archive';
       cancel.disabled=!!row.refund_pending;
       cancel.onclick=()=>{
         if(dirty){status('Save or discard edits first.',true);return;}
         const reason=prompt('Reason for cancellation');if(!reason?.trim())return;
         if(!confirm('Cancel this registration and release its tickets and lodging? No refund will be issued. Payment history will be retained.'))return;
         run(async()=>{await call({action:'cancel',id:row.id,revision:row.revision,reason});await load();return 'Registration cancelled and archived.';});
-      };el.append(cancel);
+      };tail.append(cancel);
     }else{
-      $('summary span',el).textContent='Cancelled · archived';
       for(const control of all('input,select,textarea,button',form))control.disabled=true;
       $('.edit',el).hidden=true;
     }
+    if(tail.childElementCount)$('.request-body',el).append(tail);
     form.onsubmit=e=>{
       e.preventDefault();
+      if(edit){
+        const issues=edit.issues();
+        if(issues.length){status(issues[0].message,true);issues[0].control?.focus();return;}
+      }
+      const reviewOpen=$('.review',el).open;
       run(async()=>{
         const {row:saved}=await call({action:'review',id:row.id,revision:row.revision,stage:value('stage'),review:data(),form:edit?.read()});
         rows[rows.indexOf(row)]=saved;
-        const next=renderRow(saved);next.open=true;el.replaceWith(next);stats();dirty=false;
+        const next=renderRow(saved);next.open=true;
+        const review=$('.review',next);if(review)review.open=reviewOpen;
+        el.replaceWith(next);stats();dirty=false;
         return 'Saved '+code+'. No emails or invoices sent.';
       });
     };
@@ -156,7 +185,7 @@
   function render(){
     stats();links();$('#rows').replaceChildren(...rows.filter(r=>r.stage!=='Cancelled').map(renderRow));
     const archived=rows.filter(r=>r.stage==='Cancelled');
-    if(archived.length){const archive=document.createElement('details');const heading=document.createElement('summary');heading.textContent='Archived registrations ('+archived.length+')';archive.append(heading,...archived.map(renderRow));$('#rows').append(archive);}
+    if(archived.length){const archive=document.createElement('details');archive.className='archive';const heading=document.createElement('summary');heading.textContent='Archived registrations ('+archived.length+')';archive.append(heading,...archived.map(renderRow));$('#rows').append(archive);}
     if(!rows.length)$('#rows').innerHTML='<div class="card">No requests yet. Copy your invitation link to get started.</div>';
     $('#panel').hidden=false;
   }

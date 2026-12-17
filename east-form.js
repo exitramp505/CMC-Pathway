@@ -183,6 +183,8 @@ function lodgingLabel(p,people){
   return p.lodging+(mate?' with '+mate.name:'');
 }
 function describe(f){
-  return '<strong>'+esc(f.church)+'</strong> · '+esc(f.phone)+f.people.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> · '+esc(p.email)+'<br>'+esc(lodgingLabel(p,f.people))+' · Airport ride — '+esc(p.ride)+'<br>Pre-conference — '+esc(p.track||p.pre)+'</div>').join('')+
-    (f.children?'<p>Children in house — '+esc(f.children)+'</p>':'')+(f.notes?'<p>'+esc(f.notes)+'</p>':'');
+  return '<strong>'+esc(f.church)+'</strong> · '+esc(f.phone)+f.people.map(p=>{
+    const pre=p.track||p.pre;
+    return '<div class="line"><strong>'+esc(p.name)+'</strong> · '+esc(p.email)+'<br>'+esc(lodgingLabel(p,f.people))+' · Airport ride — '+esc(p.ride)+(pre&&pre!=='none'?'<br>Pre-conference — '+esc(pre):'')+'</div>';
+  }).join('')+(f.children?'<p>Children in house — '+esc(f.children)+'</p>':'')+(f.notes?'<p>'+esc(f.notes)+'</p>':'');
 }

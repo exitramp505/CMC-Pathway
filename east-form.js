@@ -23,40 +23,90 @@ function mount(root,f={}){
   const {rates,tracks}=catalog;
   root.innerHTML='<div class="people"></div>'+
     '<button type="button" class="secondary add">+ Add spouse or attendee</button>'+
-    '<section class="card extras"><div class="children" hidden>'+
+    '<section class="card lodging"><h2>Choose your lodging</h2>'+
+    '<p class="muted">March 17–20 · Three nights. Choose a room for each attendee. A king room sleeps two and costs '+dollars(rates.king)+' total ('+dollars(rates.king/2)+' each).</p>'+
+    '<div class="rooms"></div><div class="children" hidden>'+
     selectField('children','Children staying at the house without tickets',[0,1,2,3,4],f.children)+
     '<p class="muted">Include children in the headcount only. No names needed.</p></div>'+
-    '<label>Roommate preferences, travel plans or questions (optional)<textarea name="notes" maxlength="800" rows="2">'+esc(f.notes)+'</textarea></label></section>';
-  function refresh(){
-    const cards=all('.person',root);
-    cards.forEach((el,i)=>{
-      $('h2',el).textContent=i?'Attendee '+(i+1):'Your registration';
-      const room=$('[name=lodging]',el);
-      room.options[1].disabled=cards.length<2;
-      if(cards.length===1&&room.value==='King room')room.value='Shared room';
+    '</section><section class="card extras"><label>Roommate preferences, travel plans or questions (optional)<textarea name="notes" maxlength="800" rows="2">'+esc(f.notes)+'</textarea></label></section>';
+  let serial=0;
+  const cards=()=>all('.person',root);
+  const state=new Map();
+  const find=id=>cards().find(c=>c.dataset.personId===id);
+  const display=(c,i=cards().indexOf(c))=>$('[name=name]',c).value.trim()||(i?'Attendee '+(i+1):'You');
+  function unpair(id){
+    const data=state.get(id);
+    if(!data)return;
+    if(data.mate){
+      const other=state.get(data.mate);
+      if(other){other.lodging='';other.mate='';}
+      data.mate='';
+    }
+    data.lodging='';
+  }
+  function pair(a,b){
+    unpair(a);unpair(b);
+    Object.assign(state.get(a),{lodging:'King room',mate:b});
+    Object.assign(state.get(b),{lodging:'King room',mate:a});
+  }
+  function refresh(focusId){
+    const people=cards();
+    people.forEach((el,i)=>{$('h2',el).textContent=i?'Attendee '+(i+1):'Your registration';});
+    const rooms=$('.rooms',root);
+    rooms.replaceChildren();
+    people.forEach((c,i)=>{
+      const id=c.dataset.personId,data=state.get(id);
+      const label=document.createElement('label');label.className='room-row';
+      const title=document.createElement('span');title.textContent=display(c,i);label.append(title);
+      const room=document.createElement('select');room.name='lodging';room.dataset.personId=id;room.required=true;
+      const option=(value,title)=>room.add(new Option(title,value));
+      option('','Choose lodging');
+      option('Shared room','Shared room · '+dollars(rates.shared));
+      for(const mate of people){
+        const mid=mate.dataset.personId;
+        if(mid!==id&&(!state.get(mid).mate||state.get(mid).mate===id)){
+          option('king:'+mid,'King room with '+display(mate));
+        }
+      }
+      if(people.length<12)option('king:add','King room · add attendee');
+      option('Own lodging','Own lodging · $0');
+      room.value=data.mate?'king:'+data.mate:data.lodging;
+      const hint=document.createElement('small');
+      hint.textContent=data.mate?'Shares a king bed with '+display(find(data.mate))+'. '+dollars(rates.king/2)+' each · '+dollars(rates.king)+' total.':
+        data.lodging==='Shared room'?'A separate bed in a shared room.':
+        data.lodging==='Own lodging'?'You’ll arrange your own lodging.':'';
+      room.onchange=()=>{
+        const value=room.value;
+        if(value==='king:add'){
+          const added=append();
+          pair(id,added.dataset.personId);refresh();
+          $('[name=name]',added).focus();
+        }else{
+          if(value.startsWith('king:'))pair(id,value.slice(5));
+          else{unpair(id);data.lodging=value;}
+          refresh(id);
+        }
+      };
+      label.append(room,hint);rooms.append(label);
+      if(focusId===id)room.focus({preventScroll:true});
     });
-    $('.children',root).hidden=cards.length<2||cards.every(c=>$('[name=lodging]',c).value==='Own lodging');
-    $('.add',root).hidden=cards.length>=12;
+    $('.children',root).hidden=people.length<2||!people.some(c=>['Shared room','King room'].includes(state.get(c.dataset.personId).lodging));
+    $('.add',root).hidden=people.length>=12;
   }
   function append(p={},first=false){
     const el=document.createElement('section');
     el.className='person card';
+    const id=String(++serial);el.dataset.personId=id;
+    state.set(id,{lodging:p.lodging==='Room with spouse'?'King room':p.lodging||'',mate:''});
     el.innerHTML='<div class="row"><h2></h2>'+(first?'':'<button class="secondary remove" type="button">Remove</button>')+'</div>'+
       '<div class="grid">'+field('name','Full name',p.name)+field('attendeeEmail',first?'Your email':'Attendee email',p.email,'email',200)+
       (first?field('phone','Mobile number',f.phone,'tel',35)+field('church','Church or ministry',f.church):'')+
-      '<label>Lodging for three nights<select name="lodging"><option value="Shared room">Shared room · '+dollars(rates.shared)+'</option>'+
-      '<option value="King room">King room for two · '+dollars(rates.king/2)+' each</option><option value="Own lodging">Own lodging · $0</option></select></label>'+
       selectField('ride','Need an airport ride?',['Unsure','Yes','No'],p.ride)+'</div>'+
-      '<p class="muted roomhint"></p>'+
       '<details class="workshops"><summary>Optional pre-conference · +'+dollars(rates.pre)+'</summary>'+
       '<p>Thursday, March 18 · 9–11:30 a.m. Choose one session. OBE will request it with your ticket, subject to availability.</p>'+
       '<a href="https://exponential.org/global-2027/" target="_blank" rel="noopener noreferrer">Official conference guide ↗</a><div class="tracks"></div></details>'+
       '<div class="choice"></div>';
-    const room=$('[name=lodging]',el);
-    if(p.lodging)room.value=p.lodging==='Room with spouse'?'King room':p.lodging;
-    room.onchange=()=>{refresh();hint();};
-    function hint(){$('.roomhint',el).textContent=room.value==='King room'?'Select this for both guests sharing one king bed. The room total is '+dollars(rates.king)+'.':room.value==='Shared room'?'A separate bed in a shared room. Add your roommate preferences below.':'You’ll arrange your own lodging.';}
-    hint();
+    $('[name=name]',el).addEventListener('input',()=>refresh());
     const list=$('.tracks',el);
     const radio='choice'+crypto.randomUUID();
     const options=[['none','No pre-conference','No additional cost'],...tracks];
@@ -74,21 +124,39 @@ function mount(root,f={}){
       if(input.checked&&id!=='none')$('.choice',el).textContent=title+' · +'+dollars(rates.pre);
       list.append(label);
     }
-    if(!first)$('.remove',el).onclick=()=>{el.remove();refresh();$('.add',root).focus();};
+    if(!first)$('.remove',el).onclick=()=>{unpair(id);state.delete(id);el.remove();refresh();$('.add',root).focus();};
     $('.people',root).append(el);return el;
   }
-  (f.people||[{}]).forEach((p,i)=>append(p,!i));refresh();
+  const initial=f.people||[{}];
+  const existing=initial.map((p,i)=>append(p,!i));
+  // Old registrations stored king-room guests in pairs without a roommate field.
+  for(let i=0;i<existing.length;i++){
+    const id=existing[i].dataset.personId,data=state.get(id);
+    if(data.lodging!=='King room'||data.mate)continue;
+    const j=initial[i].roommate?initial.findIndex(p=>p.email===initial[i].roommate):
+      existing.findIndex((c,k)=>k!==i&&state.get(c.dataset.personId).lodging==='King room'&&!state.get(c.dataset.personId).mate);
+    if(j>=0&&j!==i&&state.get(existing[j].dataset.personId).lodging==='King room'&&!state.get(existing[j].dataset.personId).mate)pair(id,existing[j].dataset.personId);
+    else data.lodging='';
+  }
+  refresh();
   $('.add',root).onclick=()=>{const c=append();refresh();$('input',c).focus();};
   const get=(name,scope=root)=>$('[name="'+name+'"]',scope).value.trim();
   return {read(){
     return {church:get('church'),phone:get('phone'),notes:get('notes'),
       children:$('.children',root).hidden?0:Number(get('children')),
-      people:all('.person',root).map(c=>({
-        name:get('name',c),email:get('attendeeEmail',c),lodging:get('lodging',c),ride:get('ride',c),pre:$('input:checked',c)?.value||'none'
-      }))};
+      people:cards().map(c=>{
+        const data=state.get(c.dataset.personId);
+        return {name:get('name',c),email:get('attendeeEmail',c),lodging:data.lodging,
+          ...(data.mate?{roommate:get('attendeeEmail',find(data.mate))}:{}),
+          ride:get('ride',c),pre:$('input:checked',c)?.value||'none'};
+      })};
   }};
 }
+function lodgingLabel(p,people){
+  const mate=p.roommate&&people.find(x=>x.email.toLowerCase()===p.roommate.toLowerCase());
+  return p.lodging+(mate?' with '+mate.name:'');
+}
 function describe(f){
-  return '<strong>'+esc(f.church)+'</strong> · '+esc(f.phone)+f.people.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> · '+esc(p.email)+'<br>'+esc(p.lodging)+' · Airport ride — '+esc(p.ride)+'<br>Pre-conference — '+esc(p.track||p.pre)+'</div>').join('')+
+  return '<strong>'+esc(f.church)+'</strong> · '+esc(f.phone)+f.people.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> · '+esc(p.email)+'<br>'+esc(lodgingLabel(p,f.people))+' · Airport ride — '+esc(p.ride)+'<br>Pre-conference — '+esc(p.track||p.pre)+'</div>').join('')+
     (f.children?'<p>Children in house — '+esc(f.children)+'</p>':'')+(f.notes?'<p>'+esc(f.notes)+'</p>':'');
 }

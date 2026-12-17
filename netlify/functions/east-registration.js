@@ -36,13 +36,24 @@ function readForm(f) {
     const pre=one(p.pre,['none',...tracks.map(t=>t[0])]);
     return {name:clean(p.name),email:email(p.email),ticket:'OBE ticket',
       lodging:one(p.lodging,['Shared room','King room','Own lodging']),pre,
-      track:tracks.find(t=>t[0]===pre)?.[1]||'None',ride:one(p.ride,['Yes','No','Unsure'])};
+      track:tracks.find(t=>t[0]===pre)?.[1]||'None',ride:one(p.ride,['Yes','No','Unsure']),
+      ...(p.roommate?{roommate:email(p.roommate)}:{})};
   });
   check(new Set(people.map(p=>p.email)).size===people.length,'Each attendee needs a different email address.');
   const phone=clean(f.phone,35);
   check(/^[+().\d\s-]+$/.test(phone) && phone.replace(/\D/g,'').length>=7,'Please check your phone number.');
-  const kings=people.filter(p=>p.lodging==='King room').length/2;
+  const kingGuests=people.filter(p=>p.lodging==='King room'),kings=kingGuests.length/2;
   check(Number.isInteger(kings),'Select the king room for both people sharing it.');
+  check(people.every(p=>p.lodging==='King room'||!p.roommate),'Check the king-room pairing.');
+  // Allow requests from older deployed forms, which provided an even number of king guests.
+  if(!kingGuests.some(p=>p.roommate)){
+    for(let i=0;i<kingGuests.length;i+=2){
+      kingGuests[i].roommate=kingGuests[i+1].email;kingGuests[i+1].roommate=kingGuests[i].email;
+    }
+  }else{
+    check(kingGuests.every(p=>p.roommate!==p.email&&kingGuests.some(q=>q.email===p.roommate&&q.roommate===p.email)),
+      'Each king room needs two attendees paired with each other.');
+  }
   const adults=people.filter(p=>p.lodging!=='Own lodging').length;
   const form={people,church:clean(f.church),phone,contact:people[0].name,email:people[0].email,
     notes:clean(f.notes||'',800,true),kings,children:people.length>1&&adults?one(f.children??0,[0,1,2,3,4]):0};
@@ -109,7 +120,7 @@ async function notify(db,row) {
           'We received your request for '+row.form.people.length+' attendee(s). Your reference is '+id+'.',
           row.stage==='Waitlisted'?'Your group is on the waitlist. No payment was taken.':row.stage==='Approved'?
           'Your Open Bible East registration is confirmed. '+(row.review.paid?'Received '+usd(row.review.paid)+' via PayPal. Reference '+row.capture_id+'.':'No payment is due.'):'Your request is under review.',
-          row.form.people.map(p=>[p.name,p.lodging,p.track && p.track!=='None'?'Pre-conference request — '+p.track:''].filter(Boolean).join(' · ')).join('\n'),
+          row.form.people.map(p=>[p.name,p.lodging+(p.roommate?' with '+(row.form.people.find(q=>q.email===p.roommate)?.name||'roommate'):''),p.track && p.track!=='None'?'Pre-conference request — '+p.track:''].filter(Boolean).join(' · ')).join('\n'),
           'Conference • March 18–20, 2027\nGroup lodging • March 17–20, 2027',
           'OBE coordinates the official tickets and any workshop requests. Please reply if you need to change anything.',
           'Blessings,\nGeorge Williams\nOpen Bible East'

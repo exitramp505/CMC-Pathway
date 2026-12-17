@@ -66,10 +66,17 @@ if(require.main===module)(async()=>{
   await check('quote',{form,code},400);
   form.people.push({...form.people[0],email:'b@example.org',name:'Guest B',pre:'ai'});
   form.children=1;
+  // Explicit roommate pairs are validated, and legacy forms without pair fields still work.
+  assert.equal((await check('quote',{form,code})).total,56100);
+  form.people[0].roommate='b@example.org';
+  await check('quote',{form,code},400);
+  form.people[1].roommate='b@example.org';
+  await check('quote',{form,code},400);
+  form.people[1].roommate='a@example.org';
   assert.equal((await check('quote',{form,code})).total,56100);
   assert.equal((await check('quote',{form,code:grant.code})).total,4100);
   const order=await check('begin',{form,code:grant.code,total:4100});
-  assert.equal(rows[0].beds,3);assert.equal(rows[0].tickets,2);assert.equal(sent.length,0);
+  assert.equal(rows[0].beds,3);assert.equal(rows[0].tickets,2);assert.equal(rows[0].form.people[0].roommate,'b@example.org');assert.equal(sent.length,0);
   await check('capture',{...order,key:'wrong'},403);
   await check('capture',{...order,order:'fake'},403);
   const cap=orders[order.order].purchase_units[0].payments.captures[0];

@@ -41,7 +41,7 @@
     $('#summary').innerHTML=f.people.map((p,i)=>{
       const l=quote.lines[i];
       return '<div class="line"><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.email)+' · Airport ride — '+esc(p.ride)+'</small>'+
-        line('Conference ticket',l.admission)+line(p.lodging+(p.lodging==='King room'?' · one of two guests':''),l.room)+
+        line('Conference ticket',l.admission)+line(lodgingLabel(p,f.people),l.room)+
         (l.pre?line('Pre-conference · '+tracks.find(t=>t[0]===p.pre)[1],l.pre):'')+
         (l.credit?line('Open Bible East credit',l.credit,true):'')+'</div>';
     }).join('')+(f.children?line('Children staying at the house × '+f.children,0):'');

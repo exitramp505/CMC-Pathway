@@ -172,14 +172,17 @@ async function checkout(db,b,config,ip){
   }
   if(['quote','begin','waitlist'].includes(b.action)){
     const record=await price(db,b,config);
-    if(b.action==='quote')return reply(200,{lines:record.pricing,total:record.total_cents});
-    check(b.total===record.total_cents,'The total changed. Please review your registration again.',409);
+    
+    if(b.action!=='quote')check(b.total===record.total_cents,'The total changed. Please review your registration again.',409);
     const wait=b.action==='waitlist', owing=record.total_cents>0;
-    if(wait){
+    {
       const held=await result(db.from(requests).select('stage,checkout,tickets,beds,form,hold_until'));
       const live=held.filter(r=>r.stage==='Approved'||r.checkout==='capturing'||(r.checkout==='held'&&Date.parse(r.hold_until)>Date.now()));
       const sum=fn=>live.reduce((n,x)=>n+fn(x),0);
-      check(sum(r=>r.tickets)+record.tickets>12||sum(r=>r.beds)+record.beds>22||sum(r=>r.form.kings||0)+record.form.kings>5,'Space is available. Please try checkout again.');
+      const fullCapacity=sum(r=>r.tickets)+record.tickets>config.ticket_limit||sum(r=>r.beds)+record.beds>config.guest_limit||sum(r=>r.form.kings||0)+record.form.kings>5;
+      if(b.action==='quote')return reply(200,{lines:record.pricing,total:record.total_cents,waitlist:fullCapacity});
+      if(wait)check(fullCapacity,'Space is available. Please try checkout again.');
+      else check(!fullCapacity,'There is not enough space. Please join the waitlist without paying.',409);
     }
     check(wait||!owing||enabled,'Online payment is not available yet. Please contact George.',503);
     // New payments use only expanded-checkout card fields or Apple Pay.
@@ -266,7 +269,7 @@ exports.handler=async event=>{
       check(user.email?.toLowerCase()===owner && user.email_confirmed_at && viewer.account_role==='cmc_admin','Access restricted.',403);
       db=supabase;
     }
-    const config=await result(db.from(settings).select('invite,active,closes_at,ticket_code').eq('id',1).single());
+    const config=await result(db.from(settings).select('invite,active,closes_at,ticket_code,ticket_limit,guest_limit').eq('id',1).single());
     if(visitor){
       check(typeof b.invite==='string' && /^(?:[0-9a-f]{24}|[0-9a-f]{48})$/.test(b.invite) && config.invite.length>=b.invite.length && timingSafeEqual(Buffer.from(b.invite),Buffer.from(config.invite.slice(0,b.invite.length))),'Please use the complete private link from Open Bible East.',403);
       if(!['capture','status','release'].includes(b.action)) check(config.active && Date.now()<Date.parse(config.closes_at),'Registration is closed. Please contact George.',410);
@@ -295,6 +298,10 @@ exports.handler=async event=>{
       const grants=await result(db.from(covers).select('id,recipients,active').order('created_at',{ascending:false}));
       return reply(200,{config,grants,tracks,rates,paypal:pp.config().enabled,sandbox:pp.config().sandbox,
         rows:rows.filter(r=>r.checkout!=='expired'&&(r.checkout!=='held'||Date.parse(r.hold_until)>Date.now()))});
+    }
+    if(b.action==='capacity'){
+      check([b.ticket_limit,b.guest_limit].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000),'Enter valid capacity limits.');
+      return reply(200,{config:await result(db.from(settings).update({ticket_limit:b.ticket_limit,guest_limit:b.guest_limit}).eq('id',1).select().single())});
     }
     if(b.action==='rotate'||b.action==='toggle'){
       const patch=b.action==='rotate'?{invite:randomBytes(24).toString('hex')}:{active:one(b.active,[true,false])};

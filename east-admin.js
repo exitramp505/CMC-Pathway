@@ -25,7 +25,6 @@
     const url=location.origin+'/expo#'+config.invite.slice(0,24);
     $('#ticketCode').value=config.ticket_code;
     $('#link').value=url;$('#preview').href=$('#link').value;
-    $('#issued').hidden=true;
   }
   function stats(){
     const approved=rows.filter(r=>r.stage==='Approved'||['held','capturing'].includes(r.checkout));
@@ -34,7 +33,9 @@
       [sum(r=>r.tickets)+' / '+config.ticket_limit,'OBE tickets'],
       [sum(r=>r.beds)+' / '+config.guest_limit,'House guests'],
       [rows.filter(r=>r.stage==='Pending'&&r.checkout==='manual').length+' pending',rows.filter(r=>r.stage==='Waitlisted').length+' waitlisted'],
-      [money(sum(r=>r.stage==='Approved'?Math.max(0,balance(r.review)):0)),'Due from approved groups']
+      [money(sum(r=>r.stage==='Approved'?Math.max(0,balance(r.review)):0)),'Due from approved groups'],
+      [money(rows.reduce((n,r)=>n+(r.review.paid||0),0)),'Net payments received'],
+      [money(rows.reduce((n,r)=>n+(r.refunds||[]).reduce((a,p)=>a+p.amount,0),0)),'Refunds issued']
     ].map(([v,l])=>'<div><strong>'+esc(v)+'</strong>'+l+'</div>').join('');
   }
   function renderRow(row){
@@ -85,7 +86,7 @@
     const data=()=>({rooms:value('rooms'),method:value('payment'),invoice:value('invoice'),memo:value('memo'),
       ...Object.fromEntries(Object.keys(keys).map(k=>[k,Math.round(Number(value(k))*100)]))});
     function calc(){
-      const x=data(), b=balance(x);
+      const x=data(), b=row.stage==='Cancelled'?0:balance(x);
       $('output',el).textContent='After assistance '+money(b+x.paid)+' · '+(b<0?'Overpayment '+money(-b):'Balance '+money(b));
     }
     form.oninput=()=>{dirty=true;calc();};calc();
@@ -103,6 +104,29 @@
       $('.edit',el).hidden=$('.bill',el).hidden=true;
       for(const input of all('input,select',form)) if(input.name!=='rooms')input.disabled=true;
       $('summary span',el).textContent=(row.checkout==='paid'?'Paid · '+money(row.review.paid):'Covered')+' · '+row.tickets+' tickets · '+row.beds+' staying';
+    }
+    if(row.checkout==='paid'){
+      const section=document.createElement('section');section.className='line';
+      const history=row.refunds||[];
+      section.innerHTML='<h3>Refunds</h3><p>Refunded: '+money(history.reduce((n,p)=>n+p.amount,0))+' · Net payment: '+money(r.paid)+'</p>'+history.map(p=>'<p>'+esc(money(p.amount)+' · '+p.completed+' · '+p.reason)+'</p>').join('');
+      if(r.paid>0||row.refund_pending){
+        const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=row.refund_pending?'Resume pending refund':'Issue refund';
+        button.onclick=()=>{
+          if(dirty){status('Save or discard edits first.',true);return;}
+          let payload={action:'refund',id:row.id,revision:row.revision};
+          if(!row.refund_pending){
+            const input=prompt('Refund amount in dollars (maximum '+money(r.paid)+')',(r.paid/100).toFixed(2));
+            if(input===null)return;
+            if(!/^\\d+(\\.\\d{1,2})?$/.test(input)||Number(input)<=0||Math.round(Number(input)*100)>r.paid){status('Invalid refund amount.',true);return;}
+            payload.amount=Math.round(Number(input)*100);
+            payload.reason=prompt('Reason for refund');if(!payload.reason?.trim())return;
+            payload.cancel=payload.amount===r.paid&&confirm('Cancel this registration and release its spaces?');
+            if(!confirm('Issue '+money(payload.amount)+' to the original payment method? '+(payload.cancel?'Registration will be cancelled.':'Registration stays active; refunded money becomes outstanding balance.')))return;
+          }else if(!confirm('Resume the existing refund without creating a new request?'))return;
+          run(async()=>{const result=await call(payload);await load();return result.pending?'Refund pending at PayPal. Resume later.':result.emailed?'Refund completed and email sent.':'Refund completed; email delivery not confirmed.';});
+        };section.append(button);
+      }
+      el.append(section);
     }
     form.onsubmit=e=>{
       e.preventDefault();

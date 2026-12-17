@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; child-src https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; font-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; base-uri 'none'; form-action 'self'; object-src 'none'">
 <title>Private invitation | Open Bible East</title>
 <link rel="icon" href="/cmc-logo-mark.svg">
 <link rel="stylesheet" href="/east.css">
@@ -46,7 +46,33 @@
 </form>
 <div id="total" class="row"></div>
 <p id="paynote"></p>
-<div id="paypal"><button type="button" id="pay">Continue to PayPal →</button><small>Secure checkout on PayPal. You will return here to confirm your registration.</small></div>
+<section id="payment-panel" class="payment-panel" aria-labelledby="payment-title" hidden>
+<h3 id="payment-title">Payment</h3>
+<p id="payment-loading" role="status">Loading secure payment fields…</p>
+<div id="card-payment" hidden>
+<p class="payment-method-title">Credit or debit card</p>
+<div class="card-field-label">Name on card<div id="card-name" class="hosted-field"></div></div>
+<div class="card-field-label">Card number<div id="card-number" class="hosted-field"></div></div>
+<div class="card-columns">
+<div class="card-field-label">Expiration date<div id="card-expiry" class="hosted-field"></div></div>
+<div class="card-field-label">Security code<div id="card-cvv" class="hosted-field"></div></div>
+</div>
+<div class="card-columns">
+<label>Billing postal code<input id="billing-postal" autocomplete="billing postal-code" maxlength="16" placeholder="ZIP / postal code"></label>
+<label>Billing country<select id="billing-country" autocomplete="billing country"><option value="US">United States</option><option value="CA">Canada</option><option value="GB">United Kingdom</option><option value="MX">Mexico</option><option value="">Other</option></select></label>
+</div>
+<p id="card-validation" role="alert" class="field-error" hidden></p>
+<button type="button" id="pay">Pay by card</button>
+<small>Card details are protected and processed securely by PayPal.</small>
+</div>
+<div id="guest-payment" hidden>
+<p class="payment-method-title">Credit or debit card</p>
+<paypal-basic-card-container><paypal-basic-card-button id="guest-card-button"></paypal-basic-card-button></paypal-basic-card-container>
+<small>Enter your card in the secure payment overlay.</small>
+</div>
+<div id="wallet-payment" hidden><paypal-button id="wallet-button"></paypal-button></div>
+<button type="button" id="retry-payment" class="secondary" hidden>Retry loading payment options</button>
+</section>
 <p role="alert" id="error" tabindex="-1" hidden></p>
 <button id="finish" hidden>Complete registration</button>
 <button id="verify" hidden>Check payment status</button>

@@ -178,6 +178,7 @@ async function checkout(db,b,config,ip){
       check(sum(r=>r.tickets)+record.tickets>12||sum(r=>r.beds)+record.beds>22||sum(r=>r.form.kings||0)+record.form.kings>5,'Space is available. Please try checkout again.');
     }
     check(wait||!owing||enabled,'Online payment is not available yet. Please contact George.',503);
+    const mode=one(b.paymentMode??'redirect',['redirect','wallet','card','guest']);
     const origin=owing&&!wait?paymentOrigin(b.returnOrigin):null;
     const key=randomBytes(32).toString('hex');
     record.source_hash=digest(config.invite+ip);
@@ -189,9 +190,9 @@ async function checkout(db,b,config,ip){
     if(wait||!owing)return finish(db,row);
     try {
       const provider=await pp.paypal();
-      const order=await provider.create(row,origin);
+      const order=await provider.create(row,origin,mode);
       check(order.id && /^[A-Z0-9-]{5,40}$/.test(order.id));
-      const approval=approvalLink(order,sandbox);
+      const approval=mode==='redirect'?approvalLink(order,sandbox):undefined;
       await result(db.from(requests).update({order_id:order.id}).eq('id',row.id).eq('checkout','held').select('id').single());
       return reply(200,{id:row.id,order:order.id,key,approval});
     }catch{
@@ -220,6 +221,7 @@ async function checkout(db,b,config,ip){
       approval.purchase_units[0].amount?.currency_code==='USD' &&
       approval.purchase_units[0].amount.value===(row.total_cents/100).toFixed(2),
       'The order is not approved. Please check your PayPal checkout.',409);
+    check(pp.cardAuthenticationAllowed(approval),'Card authentication could not be verified. Please contact George before trying again.',409);
     row=await result(db.from(requests).update({checkout:'capturing',stage:'Pending'}).eq('id',row.id).eq('checkout','held').select(full).maybeSingle());
     check(row,'Please check your payment status.',409);
   }
@@ -228,7 +230,7 @@ async function checkout(db,b,config,ip){
     const first=Boolean(provider);
     provider=provider||await pp.paypal();
     let order=first?{status:'APPROVED'}:await provider.get(row.order_id);
-    if(order.status==='APPROVED' && b.action==='capture')order=await provider.capture(row);
+    if(order.status==='APPROVED' && b.action==='capture' && pp.cardAuthenticationAllowed(order))order=await provider.capture(row);
     if(admin && order.id===row.order_id && (order.status==='VOIDED' || ['DECLINED','FAILED'].includes(order.purchase_units?.[0]?.payments?.captures?.[0]?.status))){
       await result(db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','capturing').select('id').single());
       return reply(200,{released:true});

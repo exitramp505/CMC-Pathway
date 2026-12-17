@@ -54,14 +54,19 @@ details.workshops{padding:8px 14px;background:#f8f4eb;box-shadow:none;margin-bot
 #total{border-top:2px solid var(--slate);margin:24px 0 14px;padding-top:16px;font-size:1.3rem;font-weight:700}
 .fee{display:flex;justify-content:space-between;gap:15px;margin:8px 0}
 .fee b{white-space:nowrap}.credit{color:#116452;font-weight:650}
-#paypal{max-width:460px;margin:20px auto 0}#review{margin-top:24px}
+#payment-panel{max-width:460px;margin:20px auto 0}#review{margin-top:24px}
 @media(max-width:540px){.ratebar{gap:5px}.ratebar div{padding:9px;font-size:.76rem}.ratebar b{font-size:1.18rem}.tracks label{padding:10px 2px}.workshops summary{font-size:.86rem}.add{width:100%}}
 
 .lodging{margin-top:20px}.rooms{display:grid;gap:14px}.room-row{display:block;border-top:1px solid var(--line);padding-top:14px}.room-row select{display:block}.room-row small{display:block;font-weight:450;margin-top:5px}.room-row small:empty{display:none}.lodging .children{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
 .validation,#form-error{background:#fff5ed;border:1px solid #c68465;border-radius:12px;padding:16px;margin:0 0 18px;color:#8d321d;scroll-margin-top:20px}
 .validation h3{margin:0 0 8px;color:#8d321d}.validation ul{display:block;list-style:disc;margin:0;padding-left:20px;gap:0}.validation li{font-size:.91rem;border:0;display:list-item;padding:4px 0;font-weight:530}.validation li:before{content:none}.validation button{display:inline;text-align:left;padding:0;border:0;border-radius:2px;background:none;color:#8d321d;font-size:inherit;font-weight:inherit;min-height:0;text-decoration:underline;text-underline-offset:3px}
 .field-error{display:block;color:#943215;font-size:.87rem;font-weight:600;margin:5px 0 0}.room-row .field-error{font-weight:600;color:#943215}input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]{border:2px solid #b95130;background:#fff9f5}
-#paypal{max-width:none;margin:20px 0 0}#pay{width:100%;background:#ffc439;color:#172c51;border:1px solid #d9a41a;font-size:1.05rem;min-height:52px}#paypal small{display:block;margin:10px 0 0;text-align:center}#error:not([hidden]){padding:12px;border:1px solid #c68465;background:#fff5ed;border-radius:9px}
+#payment-panel{max-width:none;margin:20px 0 0}#pay{width:100%;background:#ffc439;color:#172c51;border:1px solid #d9a41a;font-size:1.05rem;min-height:52px}#payment-panel small{display:block;margin:10px 0 0;text-align:center}#error:not([hidden]){padding:12px;border:1px solid #c68465;background:#fff5ed;border-radius:9px}
 
 .checkout-code{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
 .code-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center;margin-top:5px}.code-controls input{margin:0}.code-controls button{min-width:82px}.code-feedback{margin:6px 0 0;align-items:flex-start;gap:8px}.code-feedback small{flex:1}.code-feedback .field-error{margin:0}.code-remove{font-size:.85rem;padding:0;background:transparent;color:#285e5a;border:0;min-height:30px;text-decoration:underline;text-underline-offset:3px} 
+
+.payment-panel{border-top:1px solid var(--line);padding-top:20px}.payment-panel h3{margin:0 0 14px}.payment-panel .payment-method-title{font-size:.94rem;font-weight:750;margin:0 0 13px}
+.card-field-label{font-size:.92rem;font-weight:630;margin:0 0 14px}.hosted-field{height:49px;width:100%;margin-top:5px;border:1px solid #a7b0ae;border-radius:9px;background:white;overflow:hidden}.hosted-field>*{width:100%;height:100%;display:block}.hosted-field:focus-within{outline:3px solid #217467;outline-offset:2px}
+.card-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card-columns label{min-width:0}.card-columns label input,.card-columns label select{min-width:0}
+#pay{background:var(--slate);color:white;border-color:var(--slate);margin-top:20px}#wallet-payment{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}#wallet-payment paypal-button,#guest-payment paypal-basic-card-container{display:block;width:100%}#payment-panel [aria-disabled=true]{pointer-events:none;opacity:.55}#card-validation{margin-top:8px}#card-payment[aria-busy=true] .hosted-field{pointer-events:none;opacity:.7}#payment-loading{color:#4f6368}

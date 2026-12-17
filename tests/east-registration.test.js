@@ -32,7 +32,8 @@ const pp=require('../netlify/functions/_east-paypal');
 const orders={};
 let captures=0;
 pp.paypal=async()=>({
-  create:async (row,origin)=>{
+  create:async (row,origin,mode)=>{
+    assert(['redirect','wallet','card','guest'].includes(mode));
     assert.match(origin,/^https:\/\/(?:cmc-pathway\.netlify\.app|pathway\.openbiblecmc\.org)$/);
     const id='TEST'+row.id.toUpperCase();
     orders[id]={id,status:'APPROVED',purchase_units:[{reference_id:row.id,amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)},payments:{captures:[{id:'CAP-'+row.id,status:'COMPLETED',amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}}]}}]};
@@ -79,11 +80,14 @@ if(require.main===module)(async()=>{
   form.people[1].roommate='a@example.org';
   assert.equal((await check('quote',{form,code})).total,56100);
   assert.equal((await check('quote',{form,code:grant.code})).total,4100);
-  const order=await check('begin',{form,code:grant.code,total:4100});
-  assert.equal(new URL(order.approval).searchParams.get('token'),order.order);
+  const order=await check('begin',{form,code:grant.code,total:4100,paymentMode:'card'});
+  assert(!order.approval);
   assert.equal(rows[0].beds,3);assert.equal(rows[0].tickets,2);assert.equal(rows[0].form.people[0].roommate,'b@example.org');assert.equal(sent.length,0);
   await check('capture',{...order,key:'wrong'},403);
   await check('capture',{...order,order:'fake'},403);
+  orders[order.order].payment_source={card:{authentication_result:{liability_shift:'NO',three_d_secure:{enrollment_status:'Y',authentication_status:'N'}}}};
+  await check('capture',order,409);assert.equal(captures,0);
+  orders[order.order].payment_source.card.authentication_result={liability_shift:'POSSIBLE',three_d_secure:{enrollment_status:'Y',authentication_status:'Y'}};
   const cap=orders[order.order].purchase_units[0].payments.captures[0];
   cap.amount.value='0.01';await check('capture',order,409);assert.equal(sent.length,0);
   cap.amount.currency_code='EUR';cap.amount.value='41.00';await check('status',order,409);
@@ -97,7 +101,7 @@ if(require.main===module)(async()=>{
   const free=await check('begin',{form,code:grant.code,total:0});
   assert.equal(free.paid,0);assert.equal(free.stage,'Approved');assert.equal(captures,1);
   await check('revoke',{id:grant.grant.id},200,true);await check('quote',{form,code:grant.code},400);
-  const release=await check('begin',{form,code,total:52000});await check('release',release);
+  const release=await check('begin',{form,code,total:52000});assert.equal(new URL(release.approval).searchParams.get('token'),release.order);await check('release',release);
   await check('capture',release,409);
   delete process.env.PAYPAL_CLIENT_SECRET;await check('begin',{form,code,total:52000},503);
   await check('rotate',{},200,true);await check('open',{},403);

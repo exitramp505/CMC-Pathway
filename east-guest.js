@@ -4,7 +4,9 @@
   let previous;
   try{previous=JSON.parse(sessionStorage.getItem(storage));}catch{}
   const params=new URLSearchParams(location.search),returned=params.get('paypal');
-  const rawEntry=location.hash.slice(1)||previous?.entry||previous?.invite||'';
+  let savedInvite='';
+  try{savedInvite=sessionStorage.getItem('obe27Invite')||'';}catch{}
+  const rawEntry=location.hash.slice(1)||previous?.entry||previous?.invite||savedInvite;
   // Old invitation links may include a code. Never import it into checkout.
   const invite=rawEntry.split('.')[0],entry=invite;
   if(location.hash&&rawEntry!==invite&&/^[a-f0-9]{48}$/.test(invite))history.replaceState(null,'',location.pathname+location.search+'#'+invite);
@@ -13,6 +15,18 @@
   const post=(action,args={})=>api({invite,action,...args});
   const codeForm=$('#codeForm'),codeInput=$('#code'),codeStatus=$('#codeStatus'),applyCode=$('#applyCode'),removeCode=$('#removeCode');
   let packet,session,editor,busy=false,validationActive=false;
+  let sdkPromise,methodsPromise,cardSession,walletSession,guestSession,activeAttempt;
+  const paymentIds=['pay','finish','waitlist','wallet-button','guest-card-button'];
+  function syncPaymentControls(){
+    const disabled=busy||!!session||pendingCode();
+    for(const id of paymentIds){
+      const button=$('#'+id);button.disabled=disabled;
+      if(disabled){button.setAttribute('aria-disabled','true');}
+      else button.removeAttribute('aria-disabled');
+    }
+    for(const id of ['billing-postal','billing-country'])$('#'+id).disabled=busy||!!session;
+    $('#card-payment').setAttribute('aria-busy',String(busy||!!session));
+  }
   const codeDraft=()=>codeInput.value.trim();
   const pendingCode=()=>!!packet&&codeDraft()!==packet.code;
   function lockCode(locked){
@@ -24,7 +38,7 @@
     codeStatus.classList.toggle('field-error',invalid);
     if(invalid)codeInput.setAttribute('aria-invalid','true');else codeInput.removeAttribute('aria-invalid');
     removeCode.hidden=!codeDraft()&&!packet?.code;
-    for(const id of ['pay','finish','waitlist'])$('#'+id).disabled=busy||!!session||pending;
+    syncPaymentControls();
   }
   codeInput.addEventListener('input',()=>syncCodeState());
   async function updateCode(){
@@ -41,7 +55,7 @@
       syncCodeState(e.message||'Unable to apply this code. Check it and try again.',true);
     }finally{
       busy=false;edit.disabled=false;lockCode(false);
-      for(const id of ['pay','finish','waitlist'])$('#'+id).disabled=pendingCode();
+      syncPaymentControls();
     }
   }
   codeForm.onsubmit=e=>{e.preventDefault();updateCode();};
@@ -65,7 +79,7 @@
     }catch{return false;}
   }
   function done(data){
-    storeSession(null);clearErrors();$('#start').hidden=review.hidden=true;
+    storeSession(null);try{sessionStorage.removeItem('obe27Invite');}catch{}clearErrors();$('#start').hidden=review.hidden=true;
     const end=$('#done');end.hidden=false;
     end.innerHTML='<h2>'+(data.stage==='Waitlisted'?'You’re on the waitlist':'You’re registered with Open Bible East')+'</h2><strong>Reference '+esc(data.ref)+'</strong><p>'+
       (data.stage==='Waitlisted'?'No payment was taken. We’ll contact you if space opens up.':(data.paid?'Payment received · '+dollars(data.paid):'No payment is due.')+' We’ll follow up with your conference ticket details.')+
@@ -116,10 +130,10 @@
   async function finish(action){
     if(busy||(['begin','waitlist'].includes(action)&&pendingCode()))return;
     busy=edit.disabled=true;lockCode(true);clearErrors();
-    for(const id of ['finish','verify','waitlist','pay'])$('#'+id).disabled=true;
+    syncPaymentControls();$('#verify').disabled=true;
     try{
       if(action==='capture'||action==='status'){
-        $('#paypal').hidden=true;$('#paynote').textContent='Checking payment…';
+        $('#payment-panel').hidden=true;$('#paynote').textContent='Checking payment…';
         const {id,order,key}=session;
         done(await post(action,{id,order,key}));
       }else done(await post(action,packet));
@@ -129,8 +143,8 @@
       }else edit.disabled=false;
       showError(e);
     }finally{
-      for(const id of ['finish','verify','waitlist','pay'])$('#'+id).disabled=false;
-      busy=false;lockCode(!!session);
+      $('#verify').disabled=false;
+      busy=false;lockCode(!!session);syncPaymentControls();
       if(!session&&packet)syncCodeState();
     }
   }
@@ -143,38 +157,142 @@
   }
   function renderPayment(){
     const note=$('#paynote');
-    $('#paypal').hidden=true;$('#finish').hidden=true;$('#waitlist').hidden=true;$('#verify').hidden=true;
+    $('#payment-panel').hidden=true;$('#finish').hidden=true;$('#waitlist').hidden=true;$('#verify').hidden=true;
     if(!packet.total){
       note.textContent='Your invitation covers the full amount. Finish below to reserve your place.';
       $('#finish').hidden=false;return;
     }
     if(!catalog.client){note.textContent='Online payment is not open yet. Your total is shown for review. No space has been reserved.';return;}
-    note.textContent=catalog.sandbox?'Test checkout only. No real payments.':'Pay securely through PayPal. OBE will coordinate your ticket and any workshop requests.';
-    $('#paypal').hidden=false;pay.disabled=false;
+    note.textContent=catalog.sandbox?'Test checkout only. No real payments.':'';
+    $('#payment-panel').hidden=false;pay.textContent='Pay '+dollars(packet.total)+' by card';
+    preparePaymentMethods();
+    syncPaymentControls();
   }
-  pay.onclick=async()=>{
-    if(busy||session||pendingCode())return;
-    busy=edit.disabled=pay.disabled=true;lockCode(true);clearErrors();
-    $('#paynote').textContent='Opening secure PayPal checkout…';
-    try{
-      // Check that this browser can preserve checkout credentials for the return from PayPal.
-      sessionStorage.setItem(storage,'{}');sessionStorage.removeItem(storage);
-      const created=await post('begin',{...packet,returnOrigin:location.origin});
-      const approval=new URL(created.approval);
-      const permitted=catalog.sandbox?['www.sandbox.paypal.com','sandbox.paypal.com']:['www.paypal.com','paypal.com'];
-      if(approval.protocol!=='https:'||!permitted.includes(approval.hostname)||approval.searchParams.get('token')!==created.order)throw Error('PayPal checkout is unavailable.');
-      if(!storeSession({...created,packet})){
-        await release();
-        throw Error('This browser cannot save the checkout. Open your invitation in a browser with session storage enabled.');
-      }
+  // Use a dedicated namespace so no element ID or other SDK can shadow PayPal.
+  const sdkInterface=()=>window.obePayPal||window.paypal?.v6||window.paypal;
+  function getSdk(){
+    if(!sdkPromise)sdkPromise=(async()=>{
+      // Keep the private invitation out of the page URL before loading the provider.
+      try{sessionStorage.setItem('obe27Invite',invite);}catch{}
       history.replaceState(null,'',initial);
-      location.assign(approval.href);
-    }catch(e){
-      busy=false;pay.disabled=!!session;edit.disabled=!!session;lockCode(!!session);
-      $('#paynote').textContent=session?'Your checkout is still pending. Contact George if you cannot continue.':'No payment has been taken. Please try again.';
-      showError(e instanceof DOMException?Error('This browser cannot open checkout. Try opening your invitation in Safari or Chrome.'):e);
+      if(typeof sdkInterface()?.createInstance!=='function')await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        const timer=setTimeout(()=>{script.remove();reject(Error('Payment fields could not load.'));},45000);
+        script.src=(catalog.sandbox?'https://www.sandbox.paypal.com':'https://www.paypal.com')+'/web-sdk/v6/core';
+        script.async=true;script.dataset.namespace='obePayPal';
+        script.onload=()=>{clearTimeout(timer);resolve();};
+        script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error('Payment fields could not load.'));};
+        document.head.append(script);
+      });
+      if(typeof sdkInterface()?.createInstance!=='function')throw Error('Payment service is unavailable.');
+      return sdkInterface().createInstance({clientId:catalog.client,components:['card-fields','paypal-guest-payments','paypal-payments'],pageType:'checkout'});
+    })().catch(e=>{sdkPromise=null;throw e;});
+    return sdkPromise;
+  }
+  function startAttempt(mode){
+    if(busy||session||pendingCode()||!packet?.total)return null;
+    busy=edit.disabled=true;lockCode(true);clearErrors();syncPaymentControls();
+    $('#paynote').textContent='Preparing secure payment…';
+    const a={mode,settled:false};
+    activeAttempt=a;
+    a.promise=(async()=>{
+      try{sessionStorage.setItem(storage,'{}');sessionStorage.removeItem(storage);}
+      catch{throw Error('Open your invitation in a browser with session storage enabled.');}
+      const created=await post('begin',{...packet,paymentMode:mode,returnOrigin:location.origin});
+      if(!created.order||!created.id||!created.key)throw Error('Payment could not be started.');
+      if(!storeSession({...created,packet,mode})){
+        await release();
+        throw Error('This browser cannot save your checkout. Please try Safari or Chrome.');
+      }
+      return {orderId:created.order};
+    })();
+    return a;
+  }
+  async function cancelAttempt(a,message,problem=false){
+    if(!a||a!==activeAttempt||a.settled)return;
+    a.settled=true;
+    try{await a.promise;}catch(e){if(!message)message=e.message;}
+    try{await release();}
+    catch(e){
+      message='Your payment reference is '+session?.id?.slice(0,8).toUpperCase()+'. Please contact George before trying again.';problem=true;
     }
+    activeAttempt=null;busy=false;edit.disabled=!!session;lockCode(!!session);syncPaymentControls();
+    $('#paynote').textContent=session?'Payment status needs review.':message||'Payment cancelled. No charge was made.';
+    if(problem)showError(Error(message||'Payment was not completed. Please try again.'));
+  }
+  async function approveAttempt(a,data){
+    if(!a||a!==activeAttempt||a.settled)return;
+    try{await a.promise;}catch(e){await cancelAttempt(a,e.message,true);return;}
+    if(!session||data?.orderId!==session.order){await cancelAttempt(a,'The payment did not match this registration. No charge was made.',true);return;}
+    a.settled=true;activeAttempt=null;
+    storeSession({...session,approved:true});busy=false;
+    await finish('capture');
+  }
+  const optionsFor=mode=>({
+    onApprove:data=>activeAttempt?.mode===mode?approveAttempt(activeAttempt,data):undefined,
+    onCancel:()=>activeAttempt?.mode===mode?cancelAttempt(activeAttempt,'Payment cancelled. No charge was made.'):undefined,
+    onError:()=>activeAttempt?.mode===mode?cancelAttempt(activeAttempt,'Payment could not be completed. Please try again.',true):undefined,
+    onComplete:()=>{},
+    onWarn:()=>{$('#paynote').textContent='Check your payment details and try again.';}
+  });
+  function preparePaymentMethods(){
+    if(methodsPromise)return methodsPromise;
+    const loading=$('#payment-loading');loading.hidden=false;loading.textContent='Loading secure payment fields…';$('#retry-payment').hidden=true;
+    methodsPromise=(async()=>{
+      const sdk=await getSdk();
+      const eligible=await sdk.findEligibleMethods({currencyCode:'USD'});
+      let available=false;
+      if(eligible.isEligible('advanced_cards')){
+        try{
+          cardSession=sdk.createCardFieldsOneTimePaymentSession();
+          for(const [type,placeholder] of [['name','Full name'],['number','Card number'],['expiry','MM/YY'],['cvv','CVV']]){
+            const component=cardSession.createCardFieldsComponent({type,placeholder,style:{input:{fontSize:'16px',color:'#293d48',padding:'12px'}}});
+            $('#card-'+type).replaceChildren(component);
+          }
+          $('#card-payment').hidden=false;available=true;
+        }catch{cardSession=null;$('#card-payment').hidden=true;}
+      }
+      if(!cardSession&&eligible.isEligible('card')){
+        try{guestSession=await sdk.createPayPalGuestOneTimePaymentSession(optionsFor('guest'));$('#guest-payment').hidden=false;available=true;}catch{}
+      }
+      if(eligible.isEligible('paypal')){
+        try{walletSession=await sdk.createPayPalOneTimePaymentSession(optionsFor('wallet'));$('#wallet-payment').hidden=false;available=true;}catch{}
+      }
+      if(!available)throw Error('Secure card checkout is not available in this browser.');
+      loading.hidden=true;syncPaymentControls();
+    })().catch(()=>{
+      methodsPromise=null;loading.textContent='Secure payment fields could not load. Try again or open the invitation in Safari or Chrome.';$('#retry-payment').hidden=false;
+    });
+    return methodsPromise;
+  }
+  $('#retry-payment').onclick=()=>preparePaymentMethods();
+  pay.onclick=async()=>{
+    if(!cardSession||busy||session||pendingCode())return;
+    const postal=$('#billing-postal'),country=$('#billing-country'),message=$('#card-validation');
+    const valid=postal.value.trim() && (country.value!=='US'||/^\d{5}(-\d{4})?$/.test(postal.value.trim()));
+    if(!valid){message.hidden=false;message.textContent='Enter your billing ZIP or postal code.';postal.setAttribute('aria-invalid','true');postal.focus();return;}
+    message.hidden=true;postal.removeAttribute('aria-invalid');
+    const address={postalCode:postal.value.trim(),...(country.value?{countryCode:country.value}:{})};
+    const a=startAttempt('card');
+    if(!a)return;
+    try{
+      const {orderId}=await a.promise;
+      const result=await cardSession.submit(orderId,{billingAddress:address});
+      if(result.state==='succeeded')await approveAttempt(a,result.data);
+      else await cancelAttempt(a,result.state==='canceled'?'Card authentication cancelled. No charge was made.':'Check your card details or try a different card. No charge was made.',result.state!=='canceled');
+    }catch(e){await cancelAttempt(a,e.message||'Card payment could not be completed.',true);}
   };
+  $('#billing-postal').addEventListener('input',()=>{$('#card-validation').hidden=true;$('#billing-postal').removeAttribute('aria-invalid');});
+  for(const [id,mode] of [['wallet-button','wallet'],['guest-card-button','guest']]){
+    $('#'+id).addEventListener('click',async()=>{
+      const providerSession=mode==='wallet'?walletSession:guestSession;
+      if(!providerSession)return;
+      const a=startAttempt(mode);if(!a)return;
+      try{
+        await providerSession.start({presentationMode:'auto',...(mode==='guest'?{targetElement:$('#'+id)}:{})},a.promise);
+      }catch(e){await cancelAttempt(a,'Payment could not be opened. Please try again.',true);}
+    });
+  }
   edit.onclick=()=>{
     if(busy||session)return;
     $('#start').hidden=false;review.hidden=true;clearErrors();$('#fields').scrollIntoView();
@@ -210,7 +328,7 @@
     history.replaceState(null,'',initial);
     gate.hidden=true;$('#app').hidden=false;$('#start').hidden=true;review.hidden=false;edit.disabled=true;
     $('h2',review).textContent='Confirming your registration';
-    $('#paypal').hidden=true;$('#total').innerHTML=previous.packet?.total!=null?'<span>Total due</span><strong>'+dollars(previous.packet.total)+'</strong>':'';
+    $('#payment-panel').hidden=true;$('#total').innerHTML=previous.packet?.total!=null?'<span>Total due</span><strong>'+dollars(previous.packet.total)+'</strong>':'';
     await finish('capture');
     return;
   }

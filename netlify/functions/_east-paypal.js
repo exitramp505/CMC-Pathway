@@ -24,12 +24,18 @@ async function paypal(){
     return response.json();
   }
   return {
-    create:(row,origin)=>send('',{intent:'CAPTURE',purchase_units:[{
-      reference_id:row.id,custom_id:row.id,invoice_id:'OBE27-'+row.id,
-      description:'Open Bible East | Exponential 2027',
-      amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}
-    }],payment_source:{paypal:{experience_context:{shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',brand_name:'Open Bible East',return_url:origin+'/east-registration.html?paypal=approved',cancel_url:origin+'/east-registration.html?paypal=cancelled'}}}},row.id),
-    get:id=>send('/'+encodeURIComponent(id)),
+    create:(row,origin,mode='redirect')=>{
+      const experience={return_url:origin+'/east-registration.html?paypal=approved',cancel_url:origin+'/east-registration.html?paypal=cancelled'};
+      const paypalExperience={...experience,shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',brand_name:'Open Bible East'};
+      const source=mode==='card'?{payment_source:{card:{attributes:{verification:{method:'SCA_WHEN_REQUIRED'}},experience_context:experience}}}:
+        mode==='guest'?{application_context:paypalExperience}:{payment_source:{paypal:{experience_context:paypalExperience}}};
+      return send('',{intent:'CAPTURE',purchase_units:[{
+        reference_id:row.id,custom_id:row.id,invoice_id:'OBE27-'+row.id,
+        description:'Open Bible East | Exponential 2027',
+        amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}
+      }],...source},row.id);
+    },
+    get:id=>send('/'+encodeURIComponent(id)+'?fields=payment_source'),
     capture:row=>send('/'+encodeURIComponent(row.order_id)+'/capture',{},'c-'+row.id.replaceAll('-',''))
   };
 }
@@ -41,4 +47,10 @@ function verified(row,order){
      cap.amount?.currency_code!=='USD'||cap.amount.value!==(row.total_cents/100).toFixed(2))return null;
   return cap.id;
 }
-module.exports={config,paypal,verified};
+function cardAuthenticationAllowed(order){
+  const result=order?.payment_source?.card?.authentication_result;
+  if(!result)return true; // No challenge required; PayPal must still report APPROVED.
+  if(result.liability_shift==='POSSIBLE')return true;
+  return result.liability_shift==='NO' && ['N','U','B'].includes(result.three_d_secure?.enrollment_status) && !result.three_d_secure?.authentication_status;
+}
+module.exports={config,paypal,verified,cardAuthenticationAllowed};

@@ -85,7 +85,7 @@ async function price(db,b,config){
   }
   const lines=people.map(p=>{
     const room=p.lodging==='King room'?rates.king/2:p.lodging==='Shared room'?rates.shared:0;
-    return {room,credit:((ticketCode||grant)?rates.admission:0)+(covered.has(p.email)?room:0),pre:p.pre==='none'?0:rates.pre,admission:rates.admission};
+    return {room,credit:((ticketCode||grant||(roomCode&&covered.has(p.email)))?rates.admission:0)+(covered.has(p.email)?room:0),pre:p.pre==='none'?0:rates.pre,admission:rates.admission};
   });
   const sum=k=>lines.reduce((n,x)=>n+x[k],0);
   const total=sum('room')+sum('pre')+sum('admission')-sum('credit');

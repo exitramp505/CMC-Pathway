@@ -17,73 +17,78 @@ function field(name,label,value='',type='text',max=120,optional=false) {
 function selectField(name,label,choices,value) {
   return '<label>'+label+'<select name="'+name+'" required>'+choices.map(c=>'<option'+(value===c?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label>';
 }
-function personCard(p={}) {
-  const el=document.createElement('div');
-  el.className='person';
-  el.innerHTML='<div class="row"><h3></h3><button type="button" class="secondary remove">Remove</button></div><div class="grid">'+
-    field('name','Attendee name',p.name)+field('attendeeEmail','Individual email',p.email,'email',200)+
-    selectField('ticket','Conference admission',['OBE ticket','Own ticket'],p.ticket)+
-    selectField('lodging','Lodging request',['Shared room','Room with spouse','Own lodging'],p.lodging)+
-    selectField('pre','Optional pre-conference',['Undecided','Interested','No'],p.pre)+
-    selectField('ride','Airport ride needed?',['Unsure','Yes','No'],p.ride)+'</div>';
-  return el;
-}
-function mount(root,f={}) {
-  root.innerHTML='<section class="card contact"><h2>Who should we contact?</h2><p class="muted">One contact per group. If you’re arranging travel for others, replace your name on the next page with the first attendee’s.</p><div class="grid">'+
-    field('contact','Full name',f.contact)+field('email','Email for confirmation',f.email,'email',200)+
-    field('phone','Mobile number',f.phone,'tel',35)+field('church','Church or ministry',f.church)+
-    selectField('payer','Who will cover any balance?',['Individual or family','Church','Discuss with OBE'],f.payer)+
-    selectField('method','Preferred payment',['PayPal invoice','Check','Undecided'],f.method)+
-    field('billing','Church billing email',f.billing,'email',200)+
-    '</div></section><section class="card attendees"><h2>Who’s coming?</h2><p class="muted">Add each person attending the conference, including yourself if coming. Each ticket needs its own email. Choose “Own ticket” if you already have one.</p><div class="people"></div><button class="secondary add" type="button">+ Add spouse or attendee</button><div class="line">'+
+let catalog;
+const dollars=c=>'$'+(c/100).toFixed(c%100?2:0);
+function mount(root,f={}){
+  const {rates,tracks}=catalog;
+  root.innerHTML='<div class="people"></div>'+
+    '<button type="button" class="secondary add">+ Add spouse or attendee</button>'+
+    '<section class="card extras"><div class="children" hidden>'+
     selectField('children','Children staying at the house without tickets',[0,1,2,3,4],f.children)+
-    '</div><label>Roommates, travel plans or questions (optional)<textarea name="notes" maxlength="800" rows="3">'+esc(f.notes)+'</textarea></label><small>Please leave out children’s names, payment details and medical information.</small></section>';
-  const get=n=>$('[name="'+n+'"]',root);
-  const sync=()=>{
-    const church=get('payer').value==='Church';
-    get('billing').disabled=!church;
-    get('billing').parentElement.hidden=!church;
-  };
-  get('payer').onchange=sync; sync();
-  const count=()=>{
+    '<p class="muted">Include children in the headcount only. No names needed.</p></div>'+
+    '<label>Roommate preferences, travel plans or questions (optional)<textarea name="notes" maxlength="800" rows="2">'+esc(f.notes)+'</textarea></label></section>';
+  function refresh(){
     const cards=all('.person',root);
     cards.forEach((el,i)=>{
-      $('h3',el).textContent='Attendee '+(i+1);
-      $('.remove',el).hidden=cards.length===1;
+      $('h2',el).textContent=i?'Attendee '+(i+1):'Your registration';
+      const room=$('[name=lodging]',el);
+      room.options[1].disabled=cards.length<2;
+      if(cards.length===1&&room.value==='King room')room.value='Shared room';
     });
+    $('.children',root).hidden=cards.length<2||cards.every(c=>$('[name=lodging]',c).value==='Own lodging');
     $('.add',root).hidden=cards.length>=12;
-  };
-  const append=p=>{
-    const card=personCard(p);
-    $('.remove',card).onclick=()=>{card.remove();count();$('.add',root).focus();};
-    $('.people',root).append(card);count();return card;
-  };
-  (f.people||[{}]).forEach(append);
-  $('.add',root).onclick=()=>{$('input',append({})).focus();};
-  return {
-    fillFirst(){
-      if(!get('name').value && !get('attendeeEmail').value){
-        get('name').value=get('contact').value;
-        get('attendeeEmail').value=get('email').value;
-      }
-    },
-    read(){
-      const form={};
-      for(const n of ['contact','email','phone','church','payer','method','billing','notes']) form[n]=get(n).value.trim();
-      form.children=Number(get('children').value);
-      form.people=all('.person',root).map(card=>{
-        const p={};
-        for(const n of ['name','attendeeEmail','ticket','lodging','pre','ride'])p[n==='attendeeEmail'?'email':n]=$('[name="'+n+'"]',card).value.trim();
-        return p;
-      });
-      return form;
+  }
+  function append(p={},first=false){
+    const el=document.createElement('section');
+    el.className='person card';
+    el.innerHTML='<div class="row"><h2></h2>'+(first?'':'<button class="secondary remove" type="button">Remove</button>')+'</div>'+
+      '<div class="grid">'+field('name','Full name',p.name)+field('attendeeEmail',first?'Your email':'Attendee email',p.email,'email',200)+
+      (first?field('phone','Mobile number',f.phone,'tel',35)+field('church','Church or ministry',f.church):'')+
+      '<label>Lodging for three nights<select name="lodging"><option value="Shared room">Shared room · '+dollars(rates.shared)+'</option>'+
+      '<option value="King room">King room for two · '+dollars(rates.king/2)+' each</option><option value="Own lodging">Own lodging · $0</option></select></label>'+
+      selectField('ride','Need an airport ride?',['Unsure','Yes','No'],p.ride)+'</div>'+
+      '<p class="muted roomhint"></p>'+
+      '<details class="workshops"><summary>Optional pre-conference · +'+dollars(rates.pre)+'</summary>'+
+      '<p>Thursday, March 18 · 9–11:30 a.m. Choose one session. OBE will request it with your ticket, subject to availability.</p>'+
+      '<a href="https://exponential.org/global-2027/" target="_blank" rel="noopener noreferrer">Official conference guide ↗</a><div class="tracks"></div></details>'+
+      '<div class="choice"></div>';
+    const room=$('[name=lodging]',el);
+    if(p.lodging)room.value=p.lodging==='Room with spouse'?'King room':p.lodging;
+    room.onchange=()=>{refresh();hint();};
+    function hint(){$('.roomhint',el).textContent=room.value==='King room'?'Select this for both guests sharing one king bed. The room total is '+dollars(rates.king)+'.':room.value==='Shared room'?'A separate bed in a shared room. Add your roommate preferences below.':'You’ll arrange your own lodging.';}
+    hint();
+    const list=$('.tracks',el);
+    const radio='choice'+crypto.randomUUID();
+    const options=[['none','No pre-conference','No additional cost'],...tracks];
+    for(const [id,title,desc] of options){
+      const label=document.createElement('label');label.className='tick';
+      label.innerHTML='<input type="radio" name="'+radio+'" value="'+esc(id)+'"><span>'+esc(title)+'<small>'+esc(desc)+'</small></span>';
+      const input=$('input',label);
+      input.checked=(p.pre||'none')===id;
+      input.onchange=()=>{
+        $('.choice',el).textContent=id==='none'?'':title+' · +'+dollars(rates.pre);
+        if(input.matches(':focus-visible'))return;
+        $('.workshops',el).open=false;
+        $('summary',el).focus({preventScroll:true});$('summary',el).scrollIntoView({block:'nearest'});
+      };
+      if(input.checked&&id!=='none')$('.choice',el).textContent=title+' · +'+dollars(rates.pre);
+      list.append(label);
     }
-  };
+    if(!first)$('.remove',el).onclick=()=>{el.remove();refresh();$('.add',root).focus();};
+    $('.people',root).append(el);return el;
+  }
+  (f.people||[{}]).forEach((p,i)=>append(p,!i));refresh();
+  $('.add',root).onclick=()=>{const c=append();refresh();$('input',c).focus();};
+  const get=(name,scope=root)=>$('[name="'+name+'"]',scope).value.trim();
+  return {read(){
+    return {church:get('church'),phone:get('phone'),notes:get('notes'),
+      children:$('.children',root).hidden?0:Number(get('children')),
+      people:all('.person',root).map(c=>({
+        name:get('name',c),email:get('attendeeEmail',c),lodging:get('lodging',c),ride:get('ride',c),pre:$('input:checked',c)?.value||'none'
+      }))};
+  }};
 }
 function describe(f){
-  return '<strong>'+esc(f.contact)+' · '+esc(f.church)+'</strong><br>'+esc(f.email)+' · '+esc(f.phone)+
-    '<p>'+esc([f.payer,f.billing,f.method].filter(Boolean).join(' · '))+'</p>'+
-    f.people.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> · '+esc(p.email)+'<br>'+esc(p.ticket)+' · '+esc(p.lodging)+'<br>Pre-conference — '+esc(p.pre)+' &nbsp; / &nbsp; Airport ride — '+esc(p.ride)+'</div>').join('')+
-    (f.children?'<p>Children staying in the house — '+esc(f.children)+'</p>':'')+
-    (f.notes?'<p>'+esc(f.notes)+'</p>':'');
+  return '<strong>'+esc(f.church)+'</strong> · '+esc(f.phone)+f.people.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> · '+esc(p.email)+'<br>'+esc(p.lodging)+' · Airport ride — '+esc(p.ride)+'<br>Pre-conference — '+esc(p.track||p.pre)+'</div>').join('')+
+    (f.children?'<p>Children in house — '+esc(f.children)+'</p>':'')+(f.notes?'<p>'+esc(f.notes)+'</p>':'');
 }

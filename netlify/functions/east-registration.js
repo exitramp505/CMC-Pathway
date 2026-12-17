@@ -23,25 +23,49 @@ function email(s) {
   check(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(addr), 'Check each email address.');
   return addr;
 }
+const {tracks,rates}=require('./_east-options');
+const pp=require('./_east-paypal');
+const covers='cmc_east_coverage';
+const full=select+',checkout,hold_until,order_id,capture_id,total_cents,pricing,coverage_id';
+const ref=row=>row.id.slice(0,8).toUpperCase();
+const usd=cents=>'$'+(cents/100).toFixed(2);
 function readForm(f) {
-  check(f && Array.isArray(f.people) && f.people.length && f.people.length<=12);
-  const people = f.people.map(p => {
+  check(Array.isArray(f?.people) && f.people.length && f.people.length<=12);
+  const people=f.people.map(p=>{
     check(p);
-    return { name:clean(p.name), email:email(p.email), ticket:one(p.ticket,['OBE ticket','Own ticket']),
-      lodging:one(p.lodging,['Shared room','Room with spouse','Own lodging']),
-      pre:one(p.pre,['Interested','No','Undecided']), ride:one(p.ride,['Yes','No','Unsure']) };
+    const pre=one(p.pre,['none',...tracks.map(t=>t[0])]);
+    return {name:clean(p.name),email:email(p.email),ticket:'OBE ticket',
+      lodging:one(p.lodging,['Shared room','King room','Own lodging']),pre,
+      track:tracks.find(t=>t[0]===pre)?.[1]||'None',ride:one(p.ride,['Yes','No','Unsure'])};
   });
-  check(new Set(people.map(p=>p.email)).size===people.length,'Please provide a separate email for each attendee.');
+  check(new Set(people.map(p=>p.email)).size===people.length,'Each attendee needs a different email address.');
   const phone=clean(f.phone,35);
-  check(/^[+().\d\s-]+$/.test(phone) && phone.replace(/\D/g,'').length>=7,'Please check the phone number.');
-  const payer=one(f.payer,['Individual or family','Church','Discuss with OBE']);
-  const form={people, church:clean(f.church), phone, contact:clean(f.contact), email:email(f.email), payer,
-    billing:payer==='Church'?email(f.billing):'', notes:clean(f.notes,800,true),
-    children:one(f.children,[0,1,2,3,4]), method:one(f.method,['PayPal invoice','Check','Undecided'])};
-  const beds=people.filter(p=>p.lodging!=='Own lodging').length;
-  check(!form.children || beds,'Please check the lodging request.');
-  return {form,tickets:people.filter(p=>p.ticket==='OBE ticket').length,beds:beds+form.children,
-    fingerprint:digest(JSON.stringify(people.map(p=>p.email).sort()))};
+  check(/^[+().\d\s-]+$/.test(phone) && phone.replace(/\D/g,'').length>=7,'Please check your phone number.');
+  const kings=people.filter(p=>p.lodging==='King room').length/2;
+  check(Number.isInteger(kings),'Select the king room for both people sharing it.');
+  const adults=people.filter(p=>p.lodging!=='Own lodging').length;
+  const form={people,church:clean(f.church),phone,contact:people[0].name,email:people[0].email,
+    notes:clean(f.notes||'',800,true),kings,children:people.length>1&&adults?one(f.children??0,[0,1,2,3,4]):0};
+  return {form,tickets:people.length,beds:adults+form.children,fingerprint:digest(JSON.stringify(people.map(p=>p.email).sort()))};
+}
+async function price(db,b,config){
+  const record=readForm(b.form),{people}=record.form;
+  let grant=null;
+  if(b.code && clean(b.code,60).toUpperCase()!==config.ticket_code){
+    const code=clean(b.code,60).toLowerCase();
+    grant=await result(db.from(covers).select('id,recipients').eq('active',true).eq('code_hash',digest(code)).maybeSingle());
+    check(grant && grant.recipients.every(addr=>people.some(p=>p.email===addr && p.lodging!=='Own lodging')),
+      'Please check your invitation, lodging selections and attendee emails, or contact George.');
+  }
+  const lines=people.map(p=>{
+    const room=p.lodging==='King room'?rates.king/2:p.lodging==='Shared room'?rates.shared:0;
+    return {room,credit:(b.code?rates.admission:0)+(grant?.recipients.includes(p.email)?room:0),pre:p.pre==='none'?0:rates.pre,admission:rates.admission};
+  });
+  const sum=k=>lines.reduce((n,x)=>n+x[k],0);
+  const total=sum('room')+sum('pre')+sum('admission')-sum('credit');
+  const review={conference:sum('admission'),lodging:sum('room'),extras:sum('pre'),credit:sum('credit'),paid:0,
+    method:total?'Unbilled':grant?'Sponsored':'Other',rooms:'',invoice:'',memo:''};
+  return {...record,review,pricing:lines,total_cents:total,coverage_id:grant?.id||null};
 }
 function review(r) {
   check(r);
@@ -59,9 +83,11 @@ function review(r) {
 async function result(q) {
   const {data,error}=await q;
   if(error) {
-    check(!error.message?.includes('east_capacity'),'This would exceed 12 OBE tickets or 22 house guests. Adjust the request or waitlist it.',409);
+    check(!error.message?.includes('east_capacity'),'There isn’t enough space for that combination. Change lodging or join the waitlist without paying.',409);
+    check(!error.message?.includes('east_code'),'This invitation code is unavailable. Contact George.',409);
+    check(!error.message?.includes('east_expired'),'This checkout expired. Start again.',409);
     check(!error.message?.includes('east_rate'),'Too many requests. Please contact George for help.',429);
-    check(!error.message?.includes('east_overlap'),'An attendee is already approved in another group. Check their email before approving.',409);
+    check(!error.message?.includes('east_overlap'),'An attendee already has a reservation or pending payment. Check with George before trying again.',409);
     check(error.code!=='23505','A request for this group may already exist. Please contact George for changes.',409);
     throw error;
   }
@@ -76,17 +102,19 @@ async function notify(db,row) {
     const guest=kind==='receipt';
     try {
       const send=await client.emails.send({
-        from:process.env.FROM_EMAIL, to:guest?row.form.email:owner,reply_to:guest?owner:row.form.email,
-        subject:guest?'Exponential 2027 • Request received · '+id:'New Exponential request · '+id,
+        from:process.env.FROM_EMAIL, to:guest?row.form.email:owner,replyTo:guest?owner:row.form.email,
+        subject:guest?'Exponential 2027 • Registration update · '+id:'New Exponential request · '+id,
         text:guest?[
           'Thank you for your interest in joining Open Bible East in Orlando!',
           'We received your request for '+row.form.people.length+' attendee(s). Your reference is '+id+'.',
-          row.stage==='Waitlisted'?'Your group is on the waitlist.':'We’ll review ticket availability and room arrangements before confirming your group.',
+          row.stage==='Waitlisted'?'Your group is on the waitlist. No payment was taken.':row.stage==='Approved'?
+          'Your Open Bible East registration is confirmed. '+(row.review.paid?'Received '+usd(row.review.paid)+' via PayPal. Reference '+row.capture_id+'.':'No payment is due.'):'Your request is under review.',
+          row.form.people.map(p=>[p.name,p.lodging,p.track && p.track!=='None'?'Pre-conference request — '+p.track:''].filter(Boolean).join(' · ')).join('\n'),
           'Conference • March 18–20, 2027\nGroup lodging • March 17–20, 2027',
-          'No payment is due now. We’ll follow up with availability and any costs. Please reply here if you need to change anything.',
+          'OBE coordinates the official tickets and any workshop requests. Please reply if you need to change anything.',
           'Blessings,\nGeorge Williams\nOpen Bible East'
         ].join('\n\n'):[
-          'A new group submitted request '+id+'.',
+          'Open Bible East · '+row.stage+' · '+id+'.',
           row.form.people.length+' attendee(s) • '+row.tickets+' OBE ticket(s) • '+row.beds+' house guest(s)',
           'Review in CMC Pathway\n'+(process.env.DEPLOY_URL||'https://pathway.openbiblecmc.org')+'/east-admin.html'
         ].join('\n\n')
@@ -100,6 +128,91 @@ async function notify(db,row) {
   }
   return row;
 }
+async function finish(db,row){
+  if(!row.notice||!row.receipt)await notify(db,row).catch(()=>{});
+  return reply(200,{ref:ref(row),stage:row.stage,receipt:row.receipt,paid:row.review.paid,total:row.total_cents});
+}
+async function checkout(db,b,config,ip){
+  const {enabled,client,sandbox}=pp.config();
+  if(b.action==='open'){
+    const ticketIncluded=typeof b.code==='string' && b.code.toUpperCase()===config.ticket_code;
+    return reply(200,{open:true,tracks,rates,client,sandbox,ticketIncluded});
+  }
+  if(['quote','begin','waitlist'].includes(b.action)){
+    const record=await price(db,b,config);
+    if(b.action==='quote')return reply(200,{lines:record.pricing,total:record.total_cents});
+    check(b.total===record.total_cents,'The total changed. Please review your registration again.',409);
+    const wait=b.action==='waitlist', owing=record.total_cents>0;
+    if(wait){
+      const held=await result(db.from(requests).select('stage,checkout,tickets,beds,form,hold_until'));
+      const live=held.filter(r=>r.stage==='Approved'||r.checkout==='capturing'||(r.checkout==='held'&&Date.parse(r.hold_until)>Date.now()));
+      const sum=fn=>live.reduce((n,x)=>n+fn(x),0);
+      check(sum(r=>r.tickets)+record.tickets>12||sum(r=>r.beds)+record.beds>22||sum(r=>r.form.kings||0)+record.form.kings>5,'Space is available. Please try checkout again.');
+    }
+    check(wait||!owing||enabled,'Online payment is not available yet. Please contact George.',503);
+    const key=randomBytes(32).toString('hex');
+    record.source_hash=digest(config.invite+ip);
+    if(wait)Object.assign(record,{stage:'Waitlisted',checkout:'manual',coverage_id:null});
+    else if(owing)Object.assign(record,{stage:'Pending',checkout:'held',hold_until:new Date(Date.now()+15*60000).toISOString(),
+      payment_key:digest(key),fingerprint:digest(record.fingerprint+key)});
+    else Object.assign(record,{stage:'Approved',checkout:'covered'});
+    const row=await result(db.from(requests).insert(record).select(full).single());
+    if(wait||!owing)return finish(db,row);
+    try {
+      const provider=await pp.paypal();
+      const order=await provider.create(row);
+      check(order.id && /^[A-Z0-9-]{5,40}$/.test(order.id));
+      await result(db.from(requests).update({order_id:order.id}).eq('id',row.id).eq('checkout','held').select('id').single());
+      return reply(200,{id:row.id,order:order.id,key});
+    }catch{
+      await db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','held');
+      check(false,'Unable to start PayPal. No charge was made. Please contact George.',503);
+    }
+  }
+  check(typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id));
+  const admin=b.action==='reconcile';
+  let row=await result(db.from(requests).select(full+',payment_key').eq('id',b.id).maybeSingle());
+  check(row && row.order_id && (admin || (typeof b.key==='string' && row.payment_key===digest(b.key) && row.order_id===b.order)),'Checkout unavailable.',403);
+  if(row.checkout==='paid')return finish(db,row);
+  if(b.action==='release'){
+    check(row.checkout==='held','Check payment status before starting over.',409);
+    await result(db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','held').select('id').single());
+    return reply(200,{released:true});
+  }
+  check(['held','capturing'].includes(row.checkout),'This checkout has expired. Please start again.',409);
+  let provider;
+  if(row.checkout==='held'){
+    check(b.action==='capture' && Date.parse(row.hold_until)>Date.now(),'The payment window closed. Please start again.',409);
+    provider=await pp.paypal();
+    const approval=await provider.get(row.order_id);
+    check(approval.id===row.order_id && approval.status==='APPROVED' &&
+      approval.purchase_units?.length===1 && approval.purchase_units[0].reference_id===row.id &&
+      approval.purchase_units[0].amount?.currency_code==='USD' &&
+      approval.purchase_units[0].amount.value===(row.total_cents/100).toFixed(2),
+      'The order is not approved. Please check your PayPal checkout.',409);
+    row=await result(db.from(requests).update({checkout:'capturing',stage:'Pending'}).eq('id',row.id).eq('checkout','held').select(full).maybeSingle());
+    check(row,'Please check your payment status.',409);
+  }
+  let capture;
+  try{
+    const first=Boolean(provider);
+    provider=provider||await pp.paypal();
+    let order=first?{status:'APPROVED'}:await provider.get(row.order_id);
+    if(order.status==='APPROVED' && b.action==='capture')order=await provider.capture(row);
+    if(admin && order.id===row.order_id && (order.status==='VOIDED' || ['DECLINED','FAILED'].includes(order.purchase_units?.[0]?.payments?.captures?.[0]?.status))){
+      await result(db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','capturing').select('id').single());
+      return reply(200,{released:true});
+    }
+    capture=pp.verified(row,order);
+  }catch{ /* Keep the hold while PayPal's result is unknown. */ }
+  check(capture,'Payment has not been verified yet. Do not pay again. Check status or contact George with reference '+ref(row)+'.',409);
+  const saved=await result(db.from(requests).update({stage:'Approved',checkout:'paid',capture_id:capture,
+    review:{...row.review,method:'PayPal',invoice:capture,paid:row.total_cents}})
+    .eq('id',row.id).eq('checkout','capturing').select(full).maybeSingle());
+  check(saved,'Check your payment status before continuing.',409);
+  return finish(db,saved);
+}
+
 exports.handler=async event=>{
   try {
     check(event.httpMethod==='POST','Use POST.',405);
@@ -107,7 +220,7 @@ exports.handler=async event=>{
     let b;
     try { b=JSON.parse(event.body); } catch {check(false);}
     check(b && typeof b.action==='string');
-    const visitor=['open','submit'].includes(b.action);
+    const visitor=['open','quote','begin','waitlist','capture','release','status'].includes(b.action);
     let db;
     if(visitor) db=adminClient();
     else {
@@ -115,24 +228,35 @@ exports.handler=async event=>{
       check(user.email?.toLowerCase()===owner && user.email_confirmed_at && viewer.account_role==='cmc_admin','Access restricted.',403);
       db=supabase;
     }
-    const config=await result(db.from(settings).select('invite,active,closes_at').eq('id',1).single());
+    const config=await result(db.from(settings).select('invite,active,closes_at,ticket_code').eq('id',1).single());
     if(visitor){
       check(typeof b.invite==='string' && /^[0-9a-f]{48}$/.test(b.invite) && timingSafeEqual(Buffer.from(b.invite),Buffer.from(config.invite)),'Please use the complete private link from Open Bible East.',403);
-      check(config.active && Date.now()<Date.parse(config.closes_at),'Registration is closed. Please contact George.',410);
-      if(b.action==='open') return reply(200,{open:true});
+      if(!['capture','status','release'].includes(b.action)) check(config.active && Date.now()<Date.parse(config.closes_at),'Registration is closed. Please contact George.',410);
+      return await checkout(db,b,config,event.headers['x-nf-client-connection-ip']||'shared');
     }
-    if(b.action==='submit'||b.action==='add'){
-      const record=readForm(b.form);
-      const ip=event.headers['x-nf-client-connection-ip']||'shared';
-      record.source_hash=digest(config.invite+(visitor?ip:'admin'));
-      const row=await result(db.from(requests).insert(record).select(select).single());
-      if(!visitor) return reply(200,{row});
-      await notify(db,row).catch(()=>{});
-      return reply(200,{ref:row.id.slice(0,8).toUpperCase(),stage:row.stage,receipt:row.receipt});
+    if(b.action==='reconcile')return await checkout(db,b,config,'admin');
+    if(b.action==='add'){
+      const record=await price(db,b,config);
+      record.source_hash=digest(config.invite+'admin');
+      return reply(200,{row:await result(db.from(requests).insert(record).select(full).single())});
+    }
+    if(b.action==='issue'){
+      check(Array.isArray(b.emails)&&b.emails.length>0&&b.emails.length<=12);
+      const recipients=[...new Set(b.emails.map(email))];
+      const code=randomBytes(8).toString('hex');
+      const grant=await result(db.from(covers).insert({code_hash:digest(code),recipients}).select('id,recipients,active').single());
+      return reply(200,{grant,code});
+    }
+    if(b.action==='revoke'){
+      check(typeof b.id==='string' && /^[a-f0-9-]{36}$/.test(b.id));
+      await result(db.from(covers).update({active:false}).eq('id',b.id).select('id').single());
+      return reply(200,{revoked:true});
     }
     if(b.action==='list'){
-      const rows=await result(db.from(requests).select(select).order('created_at',{ascending:false}));
-      return reply(200,{config,rows});
+      const rows=await result(db.from(requests).select(full).order('created_at',{ascending:false}));
+      const grants=await result(db.from(covers).select('id,recipients,active').order('created_at',{ascending:false}));
+      return reply(200,{config,grants,tracks,rates,paypal:pp.config().enabled,sandbox:pp.config().sandbox,
+        rows:rows.filter(r=>r.checkout!=='expired'&&(r.checkout!=='held'||Date.parse(r.hold_until)>Date.now()))});
     }
     if(b.action==='rotate'||b.action==='toggle'){
       const patch=b.action==='rotate'?{invite:randomBytes(24).toString('hex')}:{active:one(b.active,[true,false])};
@@ -140,14 +264,19 @@ exports.handler=async event=>{
     }
     check(typeof b.id==='string' && /^[a-f\d-]{36}$/.test(b.id));
     if(b.action==='retry'){
-      const row=await result(db.from(requests).select(select).eq('id',b.id).single());
-      check(['Pending','Waitlisted'].includes(row.stage),'Only pending or waitlisted requests can be acknowledged.');
+      const row=await result(db.from(requests).select(full).eq('id',b.id).single());
+      check(row.stage!=='Cancelled','This registration has been cancelled.');
       return reply(200,{row:await notify(db,row)});
     }
     check(b.action==='review' && Number.isSafeInteger(b.revision));
     const patch={review:review(b.review),revision:b.revision+1,stage:one(b.stage,['Pending','Approved','Cancelled','Waitlisted'])};
-    if(b.form) Object.assign(patch,readForm(b.form));
-    const row=await result(db.from(requests).update(patch).eq('id',b.id).eq('revision',b.revision).select(select).maybeSingle());
+    const original=await result(db.from(requests).select(full).eq('id',b.id).single());
+    check(!['held','capturing'].includes(original.checkout),'Checkout is still in progress.');
+    if(['paid','covered'].includes(original.checkout)){
+      check(!b.form && patch.stage===original.stage,'Contact the payer before changing a completed booking.');
+      patch.review={...original.review,rooms:patch.review.rooms,memo:patch.review.memo};
+    }else if(b.form)Object.assign(patch,readForm(b.form));
+    const row=await result(db.from(requests).update(patch).eq('id',b.id).eq('revision',b.revision).eq('checkout',original.checkout).select(full).maybeSingle());
     check(row,'This request changed. Refresh before saving.',409);
     return reply(200,{row});
   } catch(e){

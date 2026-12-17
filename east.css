@@ -35,3 +35,24 @@ details{padding:14px 22px}summary span{float:right;font-size:.84rem;background:#
 output{font-size:1.1rem;font-weight:700}#status{position:sticky;top:6px;z-index:2;background:#fffdf8;border-radius:8px}#status:not(:empty){padding:12px;border:1px solid #a7b0ae}
 @media(max-width:760px){.hero{background-size:auto 72%;padding-bottom:76px}.hero p{max-width:75%}.admin .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,1fr)}header span{display:none}main{margin-top:18px}.hero h1{font-size:clamp(1.6rem,7vw,2.6rem)}.eyebrow{font-size:.7rem}}
 @media(max-width:540px){.grid,.admin .grid{grid-template-columns:minmax(0,1fr)}.hero{background-size:auto 46%;padding-bottom:86px}.hero p{max-width:100%;font-size:.86rem}.hero h1{margin-top:8px}li{font-size:.78rem}header{font-size:.8rem}.admin .card,details{padding:14px}.stats div{padding:12px}summary span{float:none;display:table;margin-top:6px}.buttons>*{flex-grow:1}}
+.ratebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0 0}
+.ratebar div{background:#fffdf8;border:1px solid var(--line);border-radius:14px;padding:14px;color:#43575c;font-size:.88rem}
+.ratebar b{display:block;font-size:1.48rem;color:var(--slate)}
+section.card.person{padding:clamp(18px,4vw,32px);margin:0 0 18px;border:1px solid var(--line)}
+.extras,.workshops{margin-top:20px}
+details.workshops{padding:8px 14px;background:#f8f4eb;box-shadow:none;margin-bottom:0}
+.workshops summary{font-size:.94rem;padding:9px 0}
+.tracks{max-height:min(410px,55vh);overflow:auto;margin-top:15px}
+.tracks label{padding:12px;margin:0;border-top:1px solid var(--line);cursor:pointer}
+.tracks label:has(:checked){background:#e1f1eb}
+.tracks input{width:20px;min-height:20px;margin:2px 0 0;accent-color:#286c63;flex-shrink:0}
+.tracks small{display:block;font-weight:450;margin-top:3px}
+.choice{color:#215950;font-weight:650;font-size:.9rem}
+.choice:not(:empty){padding-top:8px}
+#invitation{background:none;border:0;box-shadow:none;padding:0 3px;color:#496368;font-size:.91rem}
+#invitation summary{font-weight:520}
+#total{border-top:2px solid var(--slate);margin:24px 0 14px;padding-top:16px;font-size:1.3rem;font-weight:700}
+.fee{display:flex;justify-content:space-between;gap:15px;margin:8px 0}
+.fee b{white-space:nowrap}.credit{color:#116452;font-weight:650}
+#paypal{max-width:460px;margin:20px auto 0}#review{margin-top:24px}
+@media(max-width:540px){.ratebar{gap:5px}.ratebar div{padding:9px;font-size:.76rem}.ratebar b{font-size:1.18rem}.tracks label{padding:10px 2px}.workshops summary{font-size:.86rem}.add{width:100%}}

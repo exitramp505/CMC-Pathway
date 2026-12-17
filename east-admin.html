@@ -18,15 +18,29 @@
 <p>Orlando &nbsp; · &nbsp; March 18–20 &nbsp; · &nbsp; House check-in March 17</p>
 <section class="card">
 <div class="row"><h2 id="state"></h2><button type="button" id="toggle" class="secondary"></button></div>
-<label>Send this private link only to invited groups<input type="text" id="link" readonly></label>
+<label>Standard invitation · $159 ticket covered for every attendee<input type="text" id="link" readonly></label>
 <div class="buttons"><button id="copy">Copy link</button><a target="_blank" rel="noreferrer" id="preview" class="button secondary">View form ↗</a><button class="secondary" id="rotate">Replace link</button></div>
 <p class="muted">Anyone with this link can submit a request. Replacing it disables the previous link. Requests close March 18 at midnight Eastern.</p>
 </section>
+<section class="card">
+<h2>Invitation credits</h2>
+<p id="connection"></p>
+<p>Ticket-only code · <strong id="ticketCode"></strong>. The standard invitation applies this automatically. <a id="regular" target="_blank" rel="noreferrer">Open full-price form ↗</a></p>
+<details><summary>Include lodging for a person or group</summary>
+<p>Enter the email of each guest whose lodging OBE covers, separated by commas. Everyone registering together gets the ticket credit. Only the listed guests get lodging covered. The pre-conference stays separate.</p>
+<form id="grantForm"><label>Covered attendees<input id="addresses" type="email" multiple required></label>
+<button>Make private invitation</button></form>
+<div id="issued" hidden><p>Save this link now. The code is shown only once. Register the listed attendees together.</p>
+<label>Personal invitation<input id="personal" readonly></label><p>Backup code · <strong id="backup"></strong></p>
+<button id="copySpecial">Copy personal link</button></div>
+<div id="grants"></div>
+</details>
+</section>
 <div class="stats" id="stats"></div>
-<p class="muted">Only approved groups count against capacity. Verify sleeping arrangements before approval. House totals include children.</p>
+<p class="muted">Checkout holds reserve capacity for 15 minutes. Payments under review hold space until verified. House totals include children.</p>
 <div class="row"><h2>Registration requests</h2><div class="buttons"><button class="secondary" id="refresh">Refresh</button><button id="add">Add group</button></div></div>
 <form id="manual" hidden><div id="entry"></div><div class="buttons"><button>Save without emailing</button><button type="button" id="cancel" class="secondary">Cancel</button></div></form>
-<p>Use <a href="https://www.paypal.com/invoice/create" rel="noopener noreferrer" target="_blank">PayPal Invoicing ↗</a> in the OBE account or record a check. Saving a review only updates Pathway. Follow up with each group separately.</p>
+<p>PayPal receipts are recorded automatically. Add offline registrations and checks manually. Changes here do not issue refunds.</p>
 <div id="rows"></div>
 </div>
 </main>

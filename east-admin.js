@@ -1,6 +1,6 @@
 'use strict';
 (async()=>{
-  let config, rows=[], busy=false, dirty=false;
+  let config, grants=[], rows=[], busy=false, dirty=false;
   const money=n=>(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
   const keys={conference:'Conference',lodging:'Lodging',extras:'Pre-conference / extras',credit:'OBE assistance',paid:'Payment received'};
   const balance=r=>(r.conference||0)+(r.lodging||0)+(r.extras||0)-(r.credit||0)-(r.paid||0);
@@ -23,16 +23,18 @@
     $('#toggle').textContent=config.active?'Pause requests':'Resume requests';
     $('#toggle').disabled=Date.parse(config.closes_at)<=Date.now();
     const url=location.origin+'/east-registration.html#'+config.invite;
-    $('#link').value=url;$('#preview').href=url;
+    $('#regular').href=url;$('#ticketCode').textContent=config.ticket_code;
+    $('#link').value=url+'.'+config.ticket_code;$('#preview').href=$('#link').value;
+    $('#issued').hidden=true;
   }
   function stats(){
-    const approved=rows.filter(r=>r.stage==='Approved');
+    const approved=rows.filter(r=>r.stage==='Approved'||['held','capturing'].includes(r.checkout));
     const sum=f=>approved.reduce((n,r)=>n+f(r),0);
     $('#stats').innerHTML=[
       [sum(r=>r.tickets)+' / 12','OBE tickets'],
       [sum(r=>r.beds)+' / 22','House guests'],
-      [rows.filter(r=>r.stage==='Pending').length+' pending',rows.filter(r=>r.stage==='Waitlisted').length+' waitlisted'],
-      [money(sum(r=>Math.max(0,balance(r.review)))),'Due from approved groups']
+      [rows.filter(r=>r.stage==='Pending'&&r.checkout==='manual').length+' pending',rows.filter(r=>r.stage==='Waitlisted').length+' waitlisted'],
+      [money(sum(r=>r.stage==='Approved'?Math.max(0,balance(r.review)):0)),'Due from approved groups']
     ].map(([v,l])=>'<div><strong>'+esc(v)+'</strong>'+l+'</div>').join('');
   }
   function renderRow(row){
@@ -50,6 +52,18 @@
       field('invoice','Invoice or check reference',r.invoice,'text',150,true)+
       '<label class="full">Internal notes and payment history<textarea name="memo" rows="2" maxlength="1000">'+esc(r.memo)+'</textarea></label>'+
       '<output class="full"></output></div><div class="buttons"><button>Save review</button><button class="secondary bill" type="button">Copy invoice details</button></div><p class="muted">Enter cumulative payments. Record dates and refunds in the notes. Never enter card or bank numbers.</p></form>';
+    if(['held','capturing'].includes(row.checkout)){
+      $('form',el).remove();$('.buttons',el).remove();
+      const msg=document.createElement('p');
+      msg.textContent=row.checkout==='held'?'PayPal checkout open until '+new Date(row.hold_until).toLocaleTimeString():'Payment verification pending · '+row.order_id;
+      el.append(msg);
+      if(row.checkout==='capturing'){
+        const verify=document.createElement('button');verify.textContent='Check with PayPal';
+        verify.onclick=()=>run(async()=>{const result=await call({action:'reconcile',id:row.id});await load();return result.released?'Unpaid order closed.':'Payment verified.';});
+        el.append(verify);
+      }
+      return el;
+    }
     const form=$('form',el),value=n=>$('[name="'+n+'"]',$('.line.grid',form)).value;
     let edit;
     $('.edit',el).onclick=()=>{
@@ -57,7 +71,7 @@
       $('.info',el).hidden=true;$('.edit',el).hidden=true;
     };
     const retry=$('.retry',el);
-    retry.hidden=(row.receipt&&row.notice)||!['Pending','Waitlisted'].includes(row.stage);
+    retry.hidden=(row.receipt&&row.notice)||row.stage==='Cancelled';
     retry.onclick=()=>{
       if(!confirm('Send missing request acknowledgments for '+title+'?'))return;
       run(async()=>{
@@ -85,6 +99,11 @@
       lines.push('Balance due '+money(balance(r)));
       await navigator.clipboard.writeText(lines.join('\n'));return 'Invoice details copied.';
     });
+    if(['paid','covered'].includes(row.checkout)){
+      $('.edit',el).hidden=$('.bill',el).hidden=true;
+      for(const input of all('input,select',form)) if(input.name!=='rooms')input.disabled=true;
+      $('summary span',el).textContent=(row.checkout==='paid'?'Paid · '+money(row.review.paid):'Covered')+' · '+row.tickets+' tickets · '+row.beds+' staying';
+    }
     form.onsubmit=e=>{
       e.preventDefault();
       run(async()=>{
@@ -101,7 +120,37 @@
     if(!rows.length)$('#rows').innerHTML='<div class="card">No requests yet. Copy your invitation link to get started.</div>';
     $('#panel').hidden=false;
   }
-  async function load(){const d=await call({action:'list'});rows=d.rows;config=d.config;render();dirty=false;}
+  function renderGrants(){
+    $('#grants').replaceChildren();
+    for(const g of grants.filter(g=>g.active)){
+      const item=document.createElement('div');item.className='line';
+      const used=rows.some(r=>r.coverage_id===g.id&&r.stage==='Approved');
+      item.textContent=g.recipients.join(', ')+(used?' · Registered':' ');
+      if(!used){
+        const revoke=document.createElement('button');revoke.className='secondary';revoke.textContent='Revoke';
+        revoke.onclick=()=>{if(confirm('Disable this invitation credit?'))run(async()=>{
+          await call({action:'revoke',id:g.id});g.active=false;renderGrants();$('#issued').hidden=true;return 'Credit revoked.';
+        });};
+        item.append(revoke);
+      }
+      $('#grants').append(item);
+    }
+  }
+  async function load(){
+    const d=await call({action:'list'});catalog=d;rows=d.rows;config=d.config;grants=d.grants;
+    $('#connection').textContent=d.paypal?(d.sandbox?'PayPal sandbox · test only':'PayPal live settings present'):'PayPal checkout disabled. Confirm credentials and launch settings.';
+    render();renderGrants();dirty=false;
+  }
+  $('#grantForm').onsubmit=e=>{
+    e.preventDefault();
+    run(async()=>{
+      const {code,grant}=await call({action:'issue',emails:$('#addresses').value.split(',').map(s=>s.trim())});
+      grants.unshift(grant);renderGrants();$('#issued').hidden=false;
+      $('#personal').value=$('#regular').href+'.'+code;$('#backup').textContent=code;$('#addresses').value='';
+      return 'Invitation ready. No email sent.';
+    });
+  };
+  $('#copySpecial').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#personal').value);return 'Personal invitation copied.';}catch{$('#personal').select();return 'Copy the selected link.';}});
   $('#refresh').onclick=()=>{if(!dirty||confirm('Discard unsaved edits and reload?'))run(load);};
   $('#copy').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#link').value);return 'Private link copied.';}catch{$('#link').select();return 'Select Copy to copy the highlighted link.';}});
   for(const action of ['rotate','toggle'])$('#'+action).onclick=()=>{

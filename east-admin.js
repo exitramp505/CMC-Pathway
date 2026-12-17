@@ -120,42 +120,15 @@
     if(!rows.length)$('#rows').innerHTML='<div class="card">No requests yet. Copy your invitation link to get started.</div>';
     $('#panel').hidden=false;
   }
-  function renderGrants(){
-    $('#grants').replaceChildren();
-    for(const g of grants.filter(g=>g.active)){
-      const item=document.createElement('div');item.className='line';
-      const used=rows.some(r=>r.coverage_id===g.id&&r.stage==='Approved');
-      item.textContent=g.recipients.join(', ')+(used?' · Registered':' ');
-      if(!used){
-        const revoke=document.createElement('button');revoke.className='secondary';revoke.textContent='Revoke';
-        revoke.onclick=()=>{if(confirm('Disable this invitation credit?'))run(async()=>{
-          await call({action:'revoke',id:g.id});g.active=false;renderGrants();$('#issued').hidden=true;return 'Credit revoked.';
-        });};
-        item.append(revoke);
-      }
-      $('#grants').append(item);
-    }
-  }
   async function load(){
     const d=await call({action:'list'});catalog=d;rows=d.rows;config=d.config;grants=d.grants;
-    $('#connection').textContent=d.paypal?(d.sandbox?'PayPal sandbox · test only':'PayPal live settings present'):'PayPal checkout disabled. Confirm credentials and launch settings.';
-    render();renderGrants();dirty=false;
+    render();dirty=false;
   }
-  $('#grantForm').onsubmit=e=>{
-    e.preventDefault();
-    run(async()=>{
-      const {code,grant}=await call({action:'issue',emails:$('#addresses').value.split(',').map(s=>s.trim())});
-      grants.unshift(grant);renderGrants();$('#issued').hidden=false;
-      $('#personal').value=$('#link').value;$('#backup').value=code;$('#addresses').value='';
-      return 'Invitation ready. No email sent.';
-    });
-  };
-  for(const [button,field] of [['copyTicketCode','ticketCode'],['copySpecialCode','backup']])$('#'+button).onclick=()=>run(async()=>{
+  for(const [button,field] of [['copyTicketCode','ticketCode'],['copyRoomCode','roomCode']])$('#'+button).onclick=()=>run(async()=>{
     const code=$('#'+field);
     try{await navigator.clipboard.writeText(code.value);return 'Invitation code copied.';}
     catch{code.select();return 'Copy the selected invitation code.';}
   });
-  $('#copySpecial').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#personal').value);return 'Personal invitation copied.';}catch{$('#personal').select();return 'Copy the selected link.';}});
   $('#refresh').onclick=()=>{if(!dirty||confirm('Discard unsaved edits and reload?'))run(load);};
   $('#copy').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#link').value);return 'Private link copied.';}catch{$('#link').select();return 'Select Copy to copy the highlighted link.';}});
   for(const action of ['rotate','toggle'])$('#'+action).onclick=()=>{

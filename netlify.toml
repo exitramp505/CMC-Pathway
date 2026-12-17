@@ -18,3 +18,9 @@
 # Runs daily at 13:00 UTC during February to catch new directors and retries.
 [functions."annual-assessment-cron"]
   schedule = "0 13 * 2 *"
+
+# Apple Pay domain validation (official PayPal merchant association file).
+[[headers]]
+  for = "/.well-known/apple-developer-merchantid-domain-association"
+  [headers.values]
+    Content-Type = "application/octet-stream"

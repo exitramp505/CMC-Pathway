@@ -15,8 +15,8 @@
   const post=(action,args={})=>api({invite,action,...args});
   const codeForm=$('#codeForm'),codeInput=$('#code'),codeStatus=$('#codeStatus'),applyCode=$('#applyCode'),removeCode=$('#removeCode');
   let packet,session,editor,busy=false,validationActive=false;
-  let sdkPromise,methodsPromise,cardSession,walletSession,guestSession,activeAttempt;
-  const paymentIds=['pay','finish','waitlist','wallet-button','guest-card-button'];
+  let sdkPromise,methodsPromise,cardSession,walletSession,guestSession,activeAttempt,applePromise,appleSession,appleConfig;
+  const paymentIds=['pay','finish','waitlist','wallet-button','guest-card-button','apple-pay-button'];
   function syncPaymentControls(){
     const disabled=busy||!!session||pendingCode();
     for(const id of paymentIds){
@@ -128,7 +128,7 @@
     if(validationActive&&!$('#start').hidden)validate();
   }
   async function finish(action){
-    if(busy||(['begin','waitlist'].includes(action)&&pendingCode()))return;
+    if(busy||(['begin','waitlist'].includes(action)&&pendingCode()))return false;
     busy=edit.disabled=true;lockCode(true);clearErrors();
     syncPaymentControls();$('#verify').disabled=true;
     try{
@@ -137,11 +137,12 @@
         const {id,order,key}=session;
         done(await post(action,{id,order,key}));
       }else done(await post(action,packet));
+      return true;
     }catch(e){
       if(session){
         $('#verify').hidden=false;$('#paynote').textContent='Payment reference '+session.id.slice(0,8).toUpperCase()+'. Please do not pay again.';
       }else edit.disabled=false;
-      showError(e);
+      showError(e);return false;
     }finally{
       $('#verify').disabled=false;
       busy=false;lockCode(!!session);syncPaymentControls();
@@ -206,6 +207,8 @@
       }
       return {orderId:created.order};
     })();
+    // Apple Pay may await the user's authorization before consuming this promise.
+    a.promise.catch(()=>{});
     return a;
   }
   async function cancelAttempt(a,message,problem=false){
@@ -221,12 +224,13 @@
     if(problem)showError(Error(message||'Payment was not completed. Please try again.'));
   }
   async function approveAttempt(a,data){
-    if(!a||a!==activeAttempt||a.settled)return;
-    try{await a.promise;}catch(e){await cancelAttempt(a,e.message,true);return;}
-    if(!session||data?.orderId!==session.order){await cancelAttempt(a,'The payment did not match this registration. No charge was made.',true);return;}
+    if(!a||a!==activeAttempt||a.settled)return false;
+    try{await a.promise;}catch(e){await cancelAttempt(a,e.message,true);return false;}
+    if(a!==activeAttempt||a.settled)return false;
+    if(!session||data?.orderId!==session.order){await cancelAttempt(a,'The payment did not match this registration. No charge was made.',true);return false;}
     a.settled=true;activeAttempt=null;
     storeSession({...session,approved:true});busy=false;
-    await finish('capture');
+    return finish('capture');
   }
   const optionsFor=mode=>({
     onApprove:data=>activeAttempt?.mode===mode?approveAttempt(activeAttempt,data):undefined,
@@ -240,6 +244,7 @@
     const loading=$('#payment-loading');loading.hidden=false;loading.textContent='Loading secure payment fields…';$('#retry-payment').hidden=true;
     methodsPromise=(async()=>{
       const sdk=await getSdk();
+      prepareApplePay();
       const eligible=await sdk.findEligibleMethods({currencyCode:'USD'});
       let available=false;
       if(eligible.isEligible('advanced_cards')){
@@ -258,13 +263,84 @@
       if(eligible.isEligible('paypal')){
         try{walletSession=await sdk.createPayPalOneTimePaymentSession(optionsFor('wallet'));$('#wallet-payment').hidden=false;available=true;}catch{}
       }
-      if(!available)throw Error('Secure card checkout is not available in this browser.');
+      if(!available)available=await prepareApplePay();
+      if(!available)throw Error('Secure checkout is not available in this browser.');
+      $('.payment-divider').hidden=!cardSession&&!guestSession;
       loading.hidden=true;syncPaymentControls();
     })().catch(()=>{
       methodsPromise=null;loading.textContent='Secure payment fields could not load. Try again or open the invitation in Safari or Chrome.';$('#retry-payment').hidden=false;
     });
     return methodsPromise;
   }
+  // Apple Pay is optional: its eligibility or domain validation must never break cards or PayPal.
+  function prepareApplePay(){
+    if(applePromise)return applePromise;
+    applePromise=(async()=>{
+      const Native=window.ApplePaySession;
+      if(!Native||!Native.supportsVersion(4)||!Native.canMakePayments())return false;
+      const sdk=await sdkInterface().createInstance({clientId:catalog.client,components:['applepay-payments'],pageType:'checkout'});
+      const eligible=await sdk.findEligibleMethods({currencyCode:'USD'});
+      if(!eligible.isEligible('applepay'))return false;
+      const provider=await sdk.createApplePayOneTimePaymentSession();
+      const config=await provider.config();
+      if(!config?.merchantCapabilities?.length||!config?.supportedNetworks?.length)return false;
+      if(!customElements.get('apple-pay-button'))await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        const timer=setTimeout(()=>{script.remove();reject(Error('Apple Pay unavailable'));},10000);
+        script.src='https://applepay.cdn-apple.com/jsapi/v1/apple-pay-sdk.js';script.async=true;
+        script.onload=()=>{clearTimeout(timer);resolve();};
+        script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error('Apple Pay unavailable'));};
+        document.head.append(script);
+      });
+      appleSession=provider;appleConfig=config;
+      $('#apple-payment').hidden=false;syncPaymentControls();
+      return true;
+    })().catch(()=>false);
+    return applePromise;
+  }
+  $('#apple-pay-button').addEventListener('click',()=>{
+    if(!appleSession||busy||session||pendingCode()||!packet?.total)return;
+    const Native=window.ApplePaySession;
+    let sheet;
+    // Construct and open the native sheet inside the direct user gesture.
+    try{sheet=new Native(4,{countryCode:'US',currencyCode:'USD',
+      merchantCapabilities:appleConfig.merchantCapabilities,supportedNetworks:appleConfig.supportedNetworks,
+      requiredBillingContactFields:['name','postalAddress'],requiredShippingContactFields:[],
+      total:{label:'Open Bible East',amount:(packet.total/100).toFixed(2),type:'final'}});
+    }catch{showError(Error('Apple Pay could not open. Please use your card or PayPal.'));return;}
+    const a=startAttempt('applepay');if(!a)return;
+    const complete=ok=>{try{sheet.completePayment({status:ok?Native.STATUS_SUCCESS:Native.STATUS_FAILURE});}catch{}};
+    sheet.onvalidatemerchant=async event=>{
+      try{
+        const {merchantSession}=await appleSession.validateMerchant({validationUrl:event.validationURL});
+        if(!a.settled)sheet.completeMerchantValidation(merchantSession);
+      }catch{
+        const cancellation=cancelAttempt(a,'Apple Pay could not verify this website. Please use a card or PayPal.',true);
+        try{sheet.abort();}catch{}
+        await cancellation;
+      }
+    };
+    sheet.onpaymentauthorized=async event=>{
+      if(a.settled||activeAttempt!==a||a.authorizing){complete(false);return;}
+      a.authorizing=true;
+      try{
+        const {orderId}=await a.promise;
+        if(a.cancelRequested){await cancelAttempt(a,'Payment cancelled. No charge was made.');complete(false);return;}
+        // The encrypted wallet token goes directly to PayPal, not to our registration server.
+        await appleSession.confirmOrder({orderId,token:event.payment.token,billingContact:event.payment.billingContact});
+        if(a.cancelRequested){await cancelAttempt(a,'Payment cancelled. No charge was made.');complete(false);return;}
+        complete(await approveAttempt(a,{orderId}));
+      }catch{
+        await cancelAttempt(a,'Apple Pay could not complete this payment. Please try again or use a card.',true);
+        complete(false);
+      }
+    };
+    sheet.oncancel=()=>{
+      if(a.authorizing){a.cancelRequested=true;return;}
+      cancelAttempt(a,'Payment cancelled. No charge was made.');
+    };
+    try{sheet.begin();}catch{cancelAttempt(a,'Apple Pay could not open. Please use your card or PayPal.',true);}
+  });
   $('#retry-payment').onclick=()=>preparePaymentMethods();
   pay.onclick=async()=>{
     if(!cardSession||busy||session||pendingCode())return;

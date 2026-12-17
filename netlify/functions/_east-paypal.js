@@ -28,7 +28,7 @@ async function paypal(){
       const experience={return_url:origin+'/east-registration.html?paypal=approved',cancel_url:origin+'/east-registration.html?paypal=cancelled'};
       const paypalExperience={...experience,shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW',brand_name:'Open Bible East'};
       const source=mode==='card'?{payment_source:{card:{attributes:{verification:{method:'SCA_WHEN_REQUIRED'}},experience_context:experience}}}:
-        mode==='guest'?{application_context:paypalExperience}:{payment_source:{paypal:{experience_context:paypalExperience}}};
+        ['guest','applepay'].includes(mode)?{application_context:paypalExperience}:{payment_source:{paypal:{experience_context:paypalExperience}}};
       return send('',{intent:'CAPTURE',purchase_units:[{
         reference_id:row.id,custom_id:row.id,invoice_id:'OBE27-'+row.id,
         description:'Open Bible East | Exponential 2027',

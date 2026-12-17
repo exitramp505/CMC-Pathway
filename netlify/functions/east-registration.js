@@ -178,7 +178,7 @@ async function checkout(db,b,config,ip){
       check(sum(r=>r.tickets)+record.tickets>12||sum(r=>r.beds)+record.beds>22||sum(r=>r.form.kings||0)+record.form.kings>5,'Space is available. Please try checkout again.');
     }
     check(wait||!owing||enabled,'Online payment is not available yet. Please contact George.',503);
-    const mode=one(b.paymentMode??'redirect',['redirect','wallet','card','guest']);
+    const mode=one(b.paymentMode??'redirect',['redirect','wallet','card','guest','applepay']);
     const origin=owing&&!wait?paymentOrigin(b.returnOrigin):null;
     const key=randomBytes(32).toString('hex');
     record.source_hash=digest(config.invite+ip);

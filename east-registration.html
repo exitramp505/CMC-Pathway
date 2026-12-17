@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; child-src https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; font-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://*.paypal.com https://*.paypalobjects.com https://applepay.cdn-apple.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; child-src https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; font-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; base-uri 'none'; form-action 'self'; object-src 'none'">
 <title>Private invitation | Open Bible East</title>
 <link rel="icon" href="/cmc-logo-mark.svg">
 <link rel="stylesheet" href="/east.css">
@@ -49,6 +49,7 @@
 <section id="payment-panel" class="payment-panel" aria-labelledby="payment-title" hidden>
 <h3 id="payment-title">Payment</h3>
 <p id="payment-loading" role="status">Loading secure payment fields…</p>
+<div id="apple-payment" hidden><apple-pay-button id="apple-pay-button" buttonstyle="black" type="pay" locale="en-US" aria-label="Pay with Apple Pay"></apple-pay-button><div class="payment-divider"><span>or pay by card</span></div></div>
 <div id="card-payment" hidden>
 <p class="payment-method-title">Credit or debit card</p>
 <div class="card-field-label">Name on card<div id="card-name" class="hosted-field"></div></div>

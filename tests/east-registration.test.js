@@ -33,7 +33,7 @@ const orders={};
 let captures=0;
 pp.paypal=async()=>({
   create:async (row,origin,mode)=>{
-    assert(['redirect','wallet','card','guest'].includes(mode));
+    assert(['redirect','wallet','card','guest','applepay'].includes(mode));
     assert.match(origin,/^https:\/\/(?:cmc-pathway\.netlify\.app|pathway\.openbiblecmc\.org)$/);
     const id='TEST'+row.id.toUpperCase();
     orders[id]={id,status:'APPROVED',purchase_units:[{reference_id:row.id,amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)},payments:{captures:[{id:'CAP-'+row.id,status:'COMPLETED',amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}}]}}]};
@@ -103,6 +103,12 @@ if(require.main===module)(async()=>{
   await check('revoke',{id:grant.grant.id},200,true);await check('quote',{form,code:grant.code},400);
   const release=await check('begin',{form,code,total:52000});assert.equal(new URL(release.approval).searchParams.get('token'),release.order);await check('release',release);
   await check('capture',release,409);
+  const apple=await check('begin',{form,code,total:52000,paymentMode:'applepay'});
+  assert(!apple.approval);
+  orders[apple.order].status='CREATED';await check('capture',apple,409);
+  orders[apple.order].status='APPROVED';const appleReceipt=await check('capture',apple);
+  assert.equal(appleReceipt.paid,52000);assert.equal(captures,2);
+  await check('capture',apple);assert.equal(captures,2);
   delete process.env.PAYPAL_CLIENT_SECRET;await check('begin',{form,code,total:52000},503);
   await check('rotate',{},200,true);await check('open',{},403);
   await check('toggle',{active:false},200,true);await check('open',{invite:config.invite},410);

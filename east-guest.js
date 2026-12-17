@@ -9,7 +9,7 @@
   const rawEntry=location.hash.slice(1)||previous?.entry||previous?.invite||savedInvite;
   // Old invitation links may include a code. Never import it into checkout.
   const invite=rawEntry.split('.')[0],entry=invite;
-  if(location.hash&&rawEntry!==invite&&/^[a-f0-9]{48}$/.test(invite))history.replaceState(null,'',location.pathname+location.search+'#'+invite);
+  if(location.hash&&rawEntry!==invite&&/^(?:[a-f0-9]{24}|[a-f0-9]{48})$/.test(invite))history.replaceState(null,'',location.pathname+location.search+'#'+invite);
   const gate=$('#gate'),form=$('#registration'),review=$('#review'),error=$('#error'),formError=$('#form-error'),edit=$('#edit'),next=$('#next'),pay=$('#pay'),validation=$('#validation');
   const initial=location.origin+location.pathname;
   const post=(action,args={})=>api({invite,action,...args});
@@ -371,7 +371,7 @@
   if(returned&&!previous?.order){
     gate.textContent='We could not find your checkout in this browser. Please use the original invitation or contact George before trying to pay again.';return;
   }
-  if(!/^[a-f0-9]{48}$/.test(invite)){gate.textContent='Open the full invitation link from Open Bible East.';return;}
+  if(!/^(?:[a-f0-9]{24}|[a-f0-9]{48})$/.test(invite)){gate.textContent='Open the full invitation link from Open Bible East.';return;}
   // Finish an approved return even if the registration window has since closed.
   if(previous?.order&&previous.invite===invite&&(previous.approved||returned==='approved')){
     if(returned==='approved'&&params.get('token')!==previous.order){

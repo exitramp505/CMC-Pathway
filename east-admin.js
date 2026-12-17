@@ -31,8 +31,8 @@
     const approved=rows.filter(r=>r.stage==='Approved'||['held','capturing'].includes(r.checkout));
     const sum=f=>approved.reduce((n,r)=>n+f(r),0);
     $('#stats').innerHTML=[
-      [sum(r=>r.tickets)+' / 12','OBE tickets'],
-      [sum(r=>r.beds)+' / 22','House guests'],
+      [sum(r=>r.tickets)+' / '+config.ticket_limit,'OBE tickets'],
+      [sum(r=>r.beds)+' / '+config.guest_limit,'House guests'],
       [rows.filter(r=>r.stage==='Pending'&&r.checkout==='manual').length+' pending',rows.filter(r=>r.stage==='Waitlisted').length+' waitlisted'],
       [money(sum(r=>r.stage==='Approved'?Math.max(0,balance(r.review)):0)),'Due from approved groups']
     ].map(([v,l])=>'<div><strong>'+esc(v)+'</strong>'+l+'</div>').join('');
@@ -122,13 +122,14 @@
   }
   async function load(){
     const d=await call({action:'list'});catalog=d;rows=d.rows;config=d.config;grants=d.grants;
-    render();dirty=false;
+    render();$('#ticketLimit').value=config.ticket_limit;$('#guestLimit').value=config.guest_limit;dirty=false;
   }
   for(const [button,field] of [['copyTicketCode','ticketCode'],['copyRoomCode','roomCode']])$('#'+button).onclick=()=>run(async()=>{
     const code=$('#'+field);
     try{await navigator.clipboard.writeText(code.value);return 'Invitation code copied.';}
     catch{code.select();return 'Copy the selected invitation code.';}
   });
+  $('#capacityForm').onsubmit=e=>{e.preventDefault();run(async()=>{config=(await call({action:'capacity',ticket_limit:Number($('#ticketLimit').value),guest_limit:Number($('#guestLimit').value)})).config;stats();return 'Capacity saved.';});};
   $('#refresh').onclick=()=>{if(!dirty||confirm('Discard unsaved edits and reload?'))run(load);};
   $('#copy').onclick=()=>run(async()=>{try{await navigator.clipboard.writeText($('#link').value);return 'Private link copied.';}catch{$('#link').select();return 'Select Copy to copy the highlighted link.';}});
   for(const action of ['rotate','toggle'])$('#'+action).onclick=()=>{

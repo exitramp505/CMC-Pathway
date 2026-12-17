@@ -308,6 +308,17 @@ exports.handler=async event=>{
       return reply(200,{config:await result(db.from(settings).update(patch).eq('id',1).select().single())});
     }
     check(typeof b.id==='string' && /^[a-f\d-]{36}$/.test(b.id));
+    if(b.action==='cancel'){
+      const row=await result(db.from(requests).select(full).eq('id',b.id).single());
+      check(row.stage!=='Cancelled','Already cancelled.');
+      check(!row.refund_pending&&!['held','capturing'].includes(row.checkout),'Resolve the payment first.');
+      check(b.revision===row.revision,'Refresh before cancelling.',409);
+      const reason=clean(b.reason,300);
+      const memo=[row.review.memo,'Cancelled '+new Date().toISOString()+': '+reason].filter(Boolean).join('\n').slice(-1000);
+      const saved=await result(db.from(requests).update({stage:'Cancelled',review:{...row.review,memo},revision:row.revision+1}).eq('id',row.id).eq('revision',row.revision).is('refund_pending',null).select(full).maybeSingle());
+      check(saved,'Registration changed. Refresh.',409);
+      return reply(200,{row:saved});
+    }
     if(b.action==='refund'){
       let row=await result(db.from(requests).select(full).eq('id',b.id).single());
       check(row.checkout==='paid'&&row.capture_id,'No captured online payment.');

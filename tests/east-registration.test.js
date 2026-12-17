@@ -5,6 +5,8 @@ const {randomUUID}=require('node:crypto');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const checkoutHTML=readFileSync(join(__dirname,'../east-registration.html'),'utf8');
+assert.doesNotMatch(checkoutHTML,/own lodging|own accommodations/i);
+assert.match(checkoutHTML,/FRI[^]*?19[^]*?Open Bible Roundtable · 6 PM \(tentative\)/);
 const checkoutUI=readFileSync(join(__dirname,'../east-guest.js'),'utf8');
 assert.doesNotMatch(checkoutHTML,/<paypal-button|<paypal-basic-card-button/);
 assert.doesNotMatch(checkoutUI,/paypal-payments|paypal-guest-payments|createPayPalOneTimePaymentSession/);
@@ -67,6 +69,7 @@ if(require.main===module)(async()=>{
   assert(!JSON.stringify(await check('open',{invite:'b'.repeat(48)},403)).includes('mastervacationhomes.com'));
   const offer=await check('open');assert(!JSON.stringify(offer).includes('test-secret'));assert.match(offer.trip.houseUrl,/^https:\/\/mastervacationhomes\.com\/stay\//);
   await check('quote',{form:{...form,people:[]}},400);
+  await check('quote',{form:{...form,people:[{...form.people[0],lodging:'Own lodging'}]}},400);
   await check('quote',{form:{...form,people:form.people.concat(form.people)}},400);
   assert.equal((await check('quote',{form})).total,41900);
   for(const phone of ['1234567','letters','12345678901234'])await check('quote',{form:{...form,phone}},400);

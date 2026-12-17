@@ -24,3 +24,9 @@
   for = "/.well-known/apple-developer-merchantid-domain-association"
   [headers.values]
     Content-Type = "application/octet-stream"
+
+[[redirects]]
+  from = "/expo"
+  to = "/east-registration.html"
+  status = 200
+  force = true

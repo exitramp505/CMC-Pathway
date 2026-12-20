@@ -52,20 +52,27 @@ pp.paypal=async()=>({
     orders[id]={id,status:'APPROVED',purchase_units:[{reference_id:row.id,amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)},payments:{captures:[{id:'CAP-'+row.id,status:'COMPLETED',amount:{currency_code:'USD',value:(row.total_cents/100).toFixed(2)}}]}}]};
     return {id,links:[{rel:'payer-action',href:'https://www.sandbox.paypal.com/checkoutnow?token='+id}]};
   },
-  get:async id=>orders[id],
+  get:async id=>{
+    const order=structuredClone(orders[id]);
+    if(order.status!=='COMPLETED')delete order.purchase_units[0].payments;
+    return order;
+  },
   capture:async row=>{captures++;orders[row.order_id].status='COMPLETED';return orders[row.order_id];}
 });
 process.env.PAYPAL_CLIENT_ID='test-client';
 process.env.PAYPAL_CLIENT_SECRET='test-secret';
 process.env.PAYPAL_ENV='sandbox';
 if(require.main===module)(async()=>{
+  for(const value of ['260','260.0','260.00'])assert(pp.matchesUSD({value,currency_code:'USD'},26000));
+  for(const value of ['260.001','259.99','260e0','-260','',260])assert(!pp.matchesUSD({value,currency_code:'USD'},26000));
+  assert(!pp.matchesUSD({value:'260',currency_code:'CAD'},26000));
   const invite=config.invite;
   const form={church:'Example',phone:'555-555-1234',children:0,notes:'',
     people:[{name:'Guest A',email:'a@example.org',lodging:'Shared room',pre:'none',ride:'Yes'}]};
   const check=async (action,args={},status=200,admin=false)=>{
     const r=await call({action,invite,...args},admin);assert.equal(r.statusCode,status,action+' '+r.body);return JSON.parse(r.body);
   };
-  for(const action of ['list','review','add','retry','rotate','toggle','issue','revoke','reconcile','submit'])await check(action,{},403);
+  for(const action of ['list','review','add','retry','rotate','toggle','issue','revoke','inspect','reconcile','submit'])await check(action,{},403);
   assert(!JSON.stringify(await check('open',{invite:'b'.repeat(48)},403)).includes('mastervacationhomes.com'));
   const offer=await check('open');assert(!JSON.stringify(offer).includes('test-secret'));assert.match(offer.trip.houseUrl,/^https:\/\/mastervacationhomes\.com\/stay\//);
   await check('quote',{form:{...form,people:[]}},400);
@@ -127,6 +134,50 @@ if(require.main===module)(async()=>{
   orders[apple.order].status='APPROVED';const appleReceipt=await check('capture',apple);
   assert.equal(appleReceipt.paid,52000);assert.equal(captures,2);
   await check('capture',apple);assert.equal(captures,2);
+  rows.length=0; // Reset the mock occupancy before the recovery scenarios.
+  // Expired holds with a real order stay visible without reserving space.
+  const late=await check('begin',{form,code,total:52000,paymentMode:'card'});
+  const held=rows.at(-1), priorEmails=sent.length;
+  held.hold_until='2001-01-01T00:00:00Z';
+  assert((await check('list',{},200,true)).rows.some(r=>r.id===held.id));
+  await check('status',late,409);await check('capture',late,409);
+  const duplicate=await check('begin',{form,code,total:52000,paymentMode:'card'},409);
+  assert.match(duplicate.error,/earlier checkout/);assert.equal(rows.length,1);
+  const read=await check('inspect',{id:held.id},200,true);
+  assert.equal(read.captureStatus,'NONE');assert.equal(read.verified,false);
+  assert.equal(captures,2);assert.equal(held.checkout,'held');
+  const remote=orders[late.order], unit=remote.purchase_units[0];
+  remote.status='COMPLETED';
+  unit.payments.captures[0].status='PENDING';
+  await check('status',late,409);
+  unit.payments.captures[0].status='COMPLETED';
+  unit.amount.value='0.01';await check('status',late,409);unit.amount.value='520.00';
+  unit.reference_id='unrelated';await check('capture',late,409);unit.reference_id=held.id;
+  assert.equal((await check('inspect',{id:held.id},200,true)).verified,true);
+  assert.equal(held.checkout,'held');assert.equal(sent.length,priorEmails);
+  await check('reconcile',{id:held.id,expected:'closed'},409,true);
+  assert.equal((await check('reconcile',{id:held.id,expected:'paid'},200,true)).paid,52000);
+  await check('status',late);assert.equal(captures,2);assert.equal(sent.length,priorEmails+2);
+  // A completed order returned immediately by PayPal must never be recaptured.
+  const complete=await check('begin',{form,code,total:52000,paymentMode:'card'});
+  orders[complete.order].status='COMPLETED';
+  assert.equal((await check('capture',complete)).paid,52000);assert.equal(captures,2);
+  const pending=await check('begin',{form,code,total:52000,paymentMode:'card'});
+  await check('status',pending,409);assert.equal(captures,2);
+  orders[pending.order].status='COMPLETED';
+  assert.equal((await check('status',pending)).paid,52000);assert.equal(captures,2);
+  assert.match(checkoutUI,/verify'\).onclick=\(\)=>finish\('status'\)/);
+  const abandoned=await check('begin',{form,code,total:52000,paymentMode:'card'});
+  const stale=rows.at(-1);
+  stale.hold_until='2001-01-01T00:00:00Z';
+  orders[abandoned.order].status='CREATED';
+  assert.equal((await check('inspect',{id:stale.id},200,true)).uncharged,true);
+  orders[abandoned.order].status='APPROVED';
+  await check('reconcile',{id:stale.id,expected:'closed'},409,true);
+  assert.equal(stale.checkout,'held');
+  orders[abandoned.order].status='VOIDED';
+  await check('reconcile',{id:stale.id,expected:'closed'},200,true);
+  assert.equal(stale.checkout,'expired');assert.equal(captures,2);
   delete process.env.PAYPAL_CLIENT_SECRET;await check('begin',{form,code,total:52000},503);
   await check('rotate',{},200,true);await check('open',{},403);
   await check('toggle',{active:false},200,true);await check('open',{invite:config.invite},410);

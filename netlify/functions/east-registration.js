@@ -176,7 +176,15 @@ async function checkout(db,b,config,ip){
     if(b.action!=='quote')check(b.total===record.total_cents,'The total changed. Please review your registration again.',409);
     const wait=b.action==='waitlist', owing=record.total_cents>0;
     {
-      const held=await result(db.from(requests).select('stage,checkout,tickets,beds,form,hold_until'));
+      const held=await result(db.from(requests).select('stage,checkout,tickets,beds,form,hold_until,order_id'));
+      // A previously submitted order may still have money attached even after the
+      // space hold expires. Never open a new payment from another browser in that case.
+      if(b.action==='begin' && owing){
+        const emails=new Set(record.form.people.map(p=>p.email));
+        const unresolved=held.some(r=>r.order_id && ['held','capturing'].includes(r.checkout) &&
+          r.form.people.some(p=>emails.has(p.email.toLowerCase())));
+        check(!unresolved,'An earlier checkout needs review. Please contact George before paying again.',409);
+      }
       const live=held.filter(r=>r.stage==='Approved'||r.checkout==='capturing'||(r.checkout==='held'&&Date.parse(r.hold_until)>Date.now()));
       const sum=fn=>live.reduce((n,x)=>n+fn(x),0);
       const fullCapacity=sum(r=>r.tickets)+record.tickets>config.ticket_limit||sum(r=>r.beds)+record.beds>config.guest_limit||sum(r=>r.form.kings||0)+record.form.kings>5;
@@ -210,48 +218,79 @@ async function checkout(db,b,config,ip){
     }
   }
   check(typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id));
-  const admin=b.action==='reconcile';
+  const admin=['inspect','reconcile'].includes(b.action);
   let row=await result(db.from(requests).select(full+',payment_key').eq('id',b.id).maybeSingle());
   check(row && row.order_id && (admin || (typeof b.key==='string' && row.payment_key===digest(b.key) && row.order_id===b.order)),'Checkout unavailable.',403);
+  if(b.action==='inspect'&&row.checkout==='paid')return reply(200,{recorded:true});
   if(row.checkout==='paid')return finish(db,row);
   if(b.action==='release'){
     check(row.checkout==='held','Check payment status before starting over.',409);
     await result(db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','held').select('id').single());
     return reply(200,{released:true});
   }
-  check(['held','capturing'].includes(row.checkout),'This checkout has expired. Please start again.',409);
-  let provider;
-  if(row.checkout==='held'){
-    check(b.action==='capture' && Date.parse(row.hold_until)>Date.now(),'The payment window closed. Please start again.',409);
-    provider=await pp.paypal();
-    const approval=await provider.get(row.order_id);
-    check(approval.id===row.order_id && approval.status==='APPROVED' &&
-      approval.purchase_units?.length===1 && approval.purchase_units[0].reference_id===row.id &&
-      approval.purchase_units[0].amount?.currency_code==='USD' &&
-      approval.purchase_units[0].amount.value===(row.total_cents/100).toFixed(2),
-      'The order is not approved. Please check your PayPal checkout.',409);
-    check(pp.cardAuthenticationAllowed(approval),'Card authentication could not be verified. Please contact George before trying again.',409);
-    row=await result(db.from(requests).update({checkout:'capturing',stage:'Pending'}).eq('id',row.id).eq('checkout','held').select(full).maybeSingle());
-    check(row,'Please check your payment status.',409);
-  }
-  let capture;
+  check(['held','capturing'].includes(row.checkout),'Please contact George before making another payment.',409);
+  const unresolved='We can’t confirm your payment yet. Please do not pay again. Contact George with reference '+ref(row)+'.';
+  let provider,order;
   try{
-    const first=Boolean(provider);
-    provider=provider||await pp.paypal();
-    let order=first?{status:'APPROVED'}:await provider.get(row.order_id);
-    if(order.status==='APPROVED' && b.action==='capture' && pp.cardAuthenticationAllowed(order))order=await provider.capture(row);
-    if(admin && order.id===row.order_id && (order.status==='VOIDED' || ['DECLINED','FAILED'].includes(order.purchase_units?.[0]?.payments?.captures?.[0]?.status))){
-      await result(db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout','capturing').select('id').single());
-      return reply(200,{released:true});
+    provider=await pp.paypal();
+    order=await provider.get(row.order_id);
+    // The card callback can arrive before the order read reflects approval.
+    if(b.action==='capture' && row.checkout==='held'){
+      for(const delay of [400,1000,2000]){
+        if(order?.id!==row.order_id || !['CREATED','SAVED','PAYER_ACTION_REQUIRED'].includes(order.status) ||
+           Date.parse(row.hold_until)<=Date.now()+delay)break;
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        order=await provider.get(row.order_id);
+      }
     }
-    capture=pp.verified(row,order);
-  }catch{ /* Keep the hold while PayPal's result is unknown. */ }
-  check(capture,'Payment has not been verified yet. Do not pay again. Check status or contact George with reference '+ref(row)+'.',409);
-  const saved=await result(db.from(requests).update({stage:'Approved',checkout:'paid',capture_id:capture,
+  }catch{check(false,unresolved,409);}
+  const unit=order?.purchase_units?.[0];
+  check(order?.id===row.order_id && order.purchase_units?.length===1 &&
+    unit?.reference_id===row.id && pp.matchesUSD(unit.amount,row.total_cents),unresolved,409);
+  const payments=unit.payments?.captures||[];
+  const uncharged=!unit.payments?.authorizations?.length && (
+    (payments.length===1 && ['DECLINED','FAILED'].includes(payments[0].status)) ||
+    (!payments.length && (order.status==='VOIDED'||(row.checkout==='held' &&
+      Date.parse(row.hold_until)<=Date.now() && ['CREATED','SAVED'].includes(order.status)))));
+  let capture=pp.verified(row,order);
+  // Admin inspection never writes a registration, sends a receipt or moves money.
+  if(b.action==='inspect'){
+    return reply(200,{verified:!!capture,uncharged,orderStatus:order.status,
+      captureStatus:payments.length===1?payments[0].status:payments.length?'MULTIPLE':'NONE'});
+  }
+  if(admin && b.expected)check(b.expected===(capture?'paid':'closed'),'Payment changed. Check with PayPal again.',409);
+  if(!capture && admin && uncharged && b.expected==='closed'){
+    await result(db.from(requests).update({checkout:'expired',stage:'Cancelled'}).eq('id',row.id).eq('checkout',row.checkout).select('id').single());
+    return reply(200,{released:true});
+  }
+  // Only the initial, explicitly authorized checkout may initiate a capture.
+  // Status, reloads, and admin reconciliation only look up existing payments.
+  if(!capture && b.action==='capture' && row.checkout==='held' && order.status==='APPROVED' && payments.length===0 && !unit.payments?.authorizations?.length){
+    check(Date.parse(row.hold_until)>Date.now(),unresolved,409);
+    check(pp.cardAuthenticationAllowed(order),'Card authentication could not be verified. Please contact George before trying again.',409);
+    const locked=await db.from(requests).update({checkout:'capturing',stage:'Pending'}).eq('id',row.id).eq('checkout','held').select(full).maybeSingle();
+    check(!locked.error && locked.data,unresolved,409);
+    row=locked.data;
+    try{
+      capture=pp.verified(row,await provider.capture(row));
+    }catch{ /* A timeout may follow a successful capture. Check the same order. */ }
+    if(!capture){
+      try{capture=pp.verified(row,await provider.get(row.order_id));}catch{}
+    }
+  }
+  check(capture,unresolved,409);
+  // A verified existing payment may arrive after a hold lapses. Updating stage
+  // invokes the database capacity and attendee checks even for a late payment.
+  const saved=await db.from(requests).update({stage:'Approved',checkout:'paid',capture_id:capture,
     review:{...row.review,method:'PayPal',invoice:capture,paid:row.total_cents}})
-    .eq('id',row.id).eq('checkout','capturing').select(full).maybeSingle());
-  check(saved,'Check your payment status before continuing.',409);
-  return finish(db,saved);
+    .eq('id',row.id).eq('checkout',row.checkout).eq('order_id',row.order_id).select(full).maybeSingle();
+  if(saved.error || !saved.data){
+    const latest=await result(db.from(requests).select(full).eq('id',row.id).maybeSingle());
+    if(latest?.checkout==='paid' && latest.capture_id===capture)return finish(db,latest);
+    check(false,'Payment received. We need to confirm your space manually. Please do not pay again. Contact George with reference '+ref(row)+'.',409);
+  }
+  return finish(db,saved.data);
+
 }
 
 exports.handler=async event=>{
@@ -275,7 +314,7 @@ exports.handler=async event=>{
       if(!['capture','status','release'].includes(b.action)) check(config.active && Date.now()<Date.parse(config.closes_at),'Registration is closed. Please contact George.',410);
       return await checkout(db,b,config,event.headers['x-nf-client-connection-ip']||'shared');
     }
-    if(b.action==='reconcile')return await checkout(db,b,config,'admin');
+    if(['inspect','reconcile'].includes(b.action))return await checkout(db,b,config,'admin');
     if(b.action==='add'){
       const record=await price(db,b,config);
       record.source_hash=digest(config.invite+'admin');
@@ -297,7 +336,7 @@ exports.handler=async event=>{
       const rows=await result(db.from(requests).select(full).order('created_at',{ascending:false}));
       const grants=await result(db.from(covers).select('id,recipients,active').order('created_at',{ascending:false}));
       return reply(200,{config,grants,tracks,rates,paypal:pp.config().enabled,sandbox:pp.config().sandbox,
-        rows:rows.filter(r=>r.checkout!=='expired'&&(r.checkout!=='held'||Date.parse(r.hold_until)>Date.now()))});
+        rows:rows.filter(r=>r.checkout!=='expired'&&(r.checkout!=='held'||r.order_id||Date.parse(r.hold_until)>Date.now()))});
     }
     if(b.action==='capacity'){
       check([b.ticket_limit,b.guest_limit].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000),'Enter valid capacity limits.');

@@ -151,7 +151,9 @@
       return true;
     }catch(e){
       if(session){
-        $('#verify').hidden=false;$('#paynote').textContent='Payment reference '+session.id.slice(0,8).toUpperCase()+'. Please do not pay again.';
+        $('#verify').hidden=false;
+        const label=$('#total span');if(label)label.textContent='Order total';
+        $('#paynote').textContent='Payment reference '+session.id.slice(0,8).toUpperCase()+'. Please do not pay again.';
       }else edit.disabled=false;
       showError(e);return false;
     }finally{
@@ -378,7 +380,7 @@
   };
   $('#finish').onclick=()=>finish('begin');
   $('#waitlist').onclick=()=>finish('waitlist');
-  $('#verify').onclick=()=>finish(session?.approved?'capture':'status');
+  $('#verify').onclick=()=>finish('status');
   window.addEventListener('pageshow',e=>{if(e.persisted&&session&&!session.approved)location.reload();});
   if(returned&&!previous?.order){
     gate.textContent='We could not find your checkout in this browser. Please use the original invitation or contact George before trying to pay again.';return;
@@ -394,7 +396,7 @@
     gate.hidden=true;$('#app').hidden=false;overview.hidden=true;formHero.hidden=false;start.hidden=true;review.hidden=false;edit.disabled=true;
     $('h2',review).textContent='Confirming your registration';
     $('#payment-panel').hidden=true;$('#total').innerHTML=previous.packet?.total!=null?'<span>Total due</span><strong>'+dollars(previous.packet.total)+'</strong>':'';
-    await finish('capture');
+    await finish(previous.approved?'status':'capture');
     return;
   }
   try{

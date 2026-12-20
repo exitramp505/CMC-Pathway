@@ -28,8 +28,9 @@
     $('#ticketCode').value=config.ticket_code;
     $('#link').value=url;$('#preview').href=$('#link').value;
   }
+  const elapsed=row=>row.checkout==='held' && Date.parse(row.hold_until)<=Date.now();
   function stats(){
-    const approved=rows.filter(r=>r.stage==='Approved'||['held','capturing'].includes(r.checkout));
+    const approved=rows.filter(r=>r.stage==='Approved'||r.checkout==='capturing'||(r.checkout==='held'&&!elapsed(r)));
     const sum=f=>approved.reduce((n,r)=>n+f(r),0);
     const pending=rows.filter(r=>r.stage==='Pending'&&r.checkout==='manual').length;
     const waiting=rows.filter(r=>r.stage==='Waitlisted').length;
@@ -47,6 +48,7 @@
     const due=balance(row.review);
     const head=row.tickets+' ticket'+(row.tickets===1?'':'s')+' · '+row.beds+' staying';
     if(row.stage==='Cancelled')return 'Cancelled · archived';
+    if(elapsed(row))return 'Payment unverified · no space held';
     if(row.checkout==='held')return 'Checkout open · '+head;
     if(row.checkout==='capturing')return 'Verifying payment · '+head;
     if(row.checkout==='covered')return 'Covered · '+head;
@@ -76,12 +78,34 @@
     if(['held','capturing'].includes(row.checkout)){
       $('form',el).remove();$('.buttons',el).remove();
       const msg=document.createElement('p');
-      msg.textContent=row.checkout==='held'?'PayPal checkout open until '+new Date(row.hold_until).toLocaleTimeString():'Payment verification pending · '+row.order_id;
-      $('.request-body',el).append(msg);
-      if(row.checkout==='capturing'){
-        const verify=document.createElement('button');verify.textContent='Check with PayPal';
-        verify.onclick=()=>run(async()=>{const result=await call({action:'reconcile',id:row.id});await load();return result.released?'Unpaid order closed.':'Payment verified.';});
-        $('.request-body',el).append(verify);
+      msg.textContent=(elapsed(row)?'Hold expired. No space reserved.':row.checkout==='held'?
+        'Checkout open until '+new Date(row.hold_until).toLocaleTimeString():'Payment verification pending')+
+        ' · '+money(row.total_cents)+(row.order_id?' · PayPal order '+row.order_id:'');
+      const body=$('.request-body',el);body.append(msg);
+      if(row.order_id){
+        const verify=document.createElement('button');verify.type='button';verify.textContent='Check with PayPal';
+        const info=document.createElement('p');info.setAttribute('role','status');
+        const record=document.createElement('button');record.type='button';record.hidden=true;
+        verify.onclick=()=>run(async()=>{
+          record.hidden=true;info.textContent='';
+          const result=await call({action:'inspect',id:row.id});
+          if(result.recorded){info.textContent='Payment already recorded. Refresh to see the registration.';return;}
+          info.textContent='PayPal order: '+result.orderStatus+' · Capture: '+result.captureStatus;
+          const closed=(result.orderStatus==='VOIDED'&&result.captureStatus==='NONE')||
+            ['FAILED','DECLINED'].includes(result.captureStatus);
+          if(!result.verified&&!closed){
+            info.textContent+=' · Payment unverified. Do not ask the guest to pay again until resolved.';return;
+          }
+          record.textContent=result.verified?'Confirm registration and send receipt':'Close unpaid checkout';
+          record.hidden=false;
+          record.onclick=()=>run(async()=>{
+            if(dirty)return 'Save or discard edits first.';
+            if(!confirm(record.textContent+' for '+title+'? This will not charge the guest.'))return;
+            const saved=await call({action:'reconcile',id:row.id,expected:result.verified?'paid':'closed'});
+            await load();return saved.released?'Unpaid order closed.':'Payment recorded. Registration confirmed.';
+          });
+        });
+        body.append(verify,info,record);
       }
       return el;
     }

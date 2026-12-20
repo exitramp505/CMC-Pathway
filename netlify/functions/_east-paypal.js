@@ -42,12 +42,18 @@ async function paypal(){
     capture:row=>send('/'+encodeURIComponent(row.order_id)+'/capture',{},'c-'+row.id.replaceAll('-',''))
   };
 }
+// PayPal can serialize equivalent USD amounts with different decimal precision.
+function matchesUSD(amount,cents){
+  if(amount?.currency_code!=='USD'||typeof amount.value!=='string'||!Number.isSafeInteger(cents)||cents<=0)return false;
+  const match=/^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(amount.value);
+  return !!match && Number(match[1])*100+Number((match[2]||'').padEnd(2,'0'))===cents;
+}
 function verified(row,order){
   const unit=order?.purchase_units?.[0],payments=unit?.payments?.captures;
   const cap=payments?.[0];
   if(order?.id!==row.order_id||order.status!=='COMPLETED'||order.purchase_units.length!==1||
      unit?.reference_id!==row.id||payments?.length!==1||!cap?.id||cap.status!=='COMPLETED'||
-     cap.amount?.currency_code!=='USD'||cap.amount.value!==(row.total_cents/100).toFixed(2))return null;
+     !matchesUSD(cap.amount,row.total_cents))return null;
   return cap.id;
 }
 function cardAuthenticationAllowed(order){
@@ -56,4 +62,4 @@ function cardAuthenticationAllowed(order){
   if(result.liability_shift==='POSSIBLE')return true;
   return result.liability_shift==='NO' && ['N','U','B'].includes(result.three_d_secure?.enrollment_status) && !result.three_d_secure?.authentication_status;
 }
-module.exports={config,paypal,verified,cardAuthenticationAllowed};
+module.exports={config,paypal,matchesUSD,verified,cardAuthenticationAllowed};

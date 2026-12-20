@@ -63,6 +63,9 @@ process.env.PAYPAL_CLIENT_ID='test-client';
 process.env.PAYPAL_CLIENT_SECRET='test-secret';
 process.env.PAYPAL_ENV='sandbox';
 if(require.main===module)(async()=>{
+  for(const value of ['260','260.0','260.00'])assert(pp.matchesUSD({value,currency_code:'USD'},26000));
+  for(const value of ['260.001','259.99','260e0','-260','',260])assert(!pp.matchesUSD({value,currency_code:'USD'},26000));
+  assert(!pp.matchesUSD({value:'260',currency_code:'CAD'},26000));
   const invite=config.invite;
   const form={church:'Example',phone:'555-555-1234',children:0,notes:'',
     people:[{name:'Guest A',email:'a@example.org',lodging:'Shared room',pre:'none',ride:'Yes'}]};
@@ -138,6 +141,8 @@ if(require.main===module)(async()=>{
   held.hold_until='2001-01-01T00:00:00Z';
   assert((await check('list',{},200,true)).rows.some(r=>r.id===held.id));
   await check('status',late,409);await check('capture',late,409);
+  const duplicate=await check('begin',{form,code,total:52000,paymentMode:'card'},409);
+  assert.match(duplicate.error,/earlier checkout/);assert.equal(rows.length,1);
   const read=await check('inspect',{id:held.id},200,true);
   assert.equal(read.captureStatus,'NONE');assert.equal(read.verified,false);
   assert.equal(captures,2);assert.equal(held.checkout,'held');
@@ -162,6 +167,17 @@ if(require.main===module)(async()=>{
   orders[pending.order].status='COMPLETED';
   assert.equal((await check('status',pending)).paid,52000);assert.equal(captures,2);
   assert.match(checkoutUI,/verify'\).onclick=\(\)=>finish\('status'\)/);
+  const abandoned=await check('begin',{form,code,total:52000,paymentMode:'card'});
+  const stale=rows.at(-1);
+  stale.hold_until='2001-01-01T00:00:00Z';
+  orders[abandoned.order].status='CREATED';
+  assert.equal((await check('inspect',{id:stale.id},200,true)).uncharged,true);
+  orders[abandoned.order].status='APPROVED';
+  await check('reconcile',{id:stale.id,expected:'closed'},409,true);
+  assert.equal(stale.checkout,'held');
+  orders[abandoned.order].status='VOIDED';
+  await check('reconcile',{id:stale.id,expected:'closed'},200,true);
+  assert.equal(stale.checkout,'expired');assert.equal(captures,2);
   delete process.env.PAYPAL_CLIENT_SECRET;await check('begin',{form,code,total:52000},503);
   await check('rotate',{},200,true);await check('open',{},403);
   await check('toggle',{active:false},200,true);await check('open',{invite:config.invite},410);

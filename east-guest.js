@@ -153,7 +153,17 @@
       if(session){
         $('#verify').hidden=false;
         const label=$('#total span');if(label)label.textContent='Order total';
-        $('#paynote').textContent='Payment reference '+session.id.slice(0,8).toUpperCase()+'. Please do not pay again.';
+        const received=e.message?.startsWith('Payment received.');
+        const heading=$('h2',review);
+        heading.textContent=received?'Payment received · registration under review':'Payment confirmation pending';
+        edit.hidden=codeForm.hidden=true;
+        const note=$('#paynote'),contact=document.createElement('a');
+        const reference=session.id.slice(0,8).toUpperCase();
+        contact.href='mailto:george@openbibleeast.org?subject='+encodeURIComponent('Exponential payment '+reference);
+        contact.textContent='Email George';
+        note.replaceChildren(received?'We need to confirm your space. ':'We saved your details, but your registration isn’t confirmed yet. ',
+          'Please do not pay again. ',contact,' with reference '+reference+'.');
+        heading.focus();return false;
       }else edit.disabled=false;
       showError(e);return false;
     }finally{
@@ -177,7 +187,7 @@
       note.textContent='Your invitation covers the full amount. Finish below to reserve your place.';
       $('#finish').hidden=false;return;
     }
-    if(!catalog.client){note.textContent='Online payment is not open yet. Your total is shown for review. No space has been reserved.';return;}
+    if(!catalog.client){note.textContent='Online checkout is temporarily unavailable. Your place hasn’t been reserved. Please contact George.';return;}
     note.textContent=catalog.sandbox?'Test checkout only. No real payments.':'';
     $('#payment-panel').hidden=false;pay.textContent='Pay '+dollars(packet.total)+' by card';
     preparePaymentMethods();

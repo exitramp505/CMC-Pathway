@@ -91,9 +91,7 @@
           const result=await call({action:'inspect',id:row.id});
           if(result.recorded){info.textContent='Payment already recorded. Refresh to see the registration.';return;}
           info.textContent='PayPal order: '+result.orderStatus+' · Capture: '+result.captureStatus;
-          const closed=(result.orderStatus==='VOIDED'&&result.captureStatus==='NONE')||
-            ['FAILED','DECLINED'].includes(result.captureStatus);
-          if(!result.verified&&!closed){
+          if(!result.verified&&!result.uncharged){
             info.textContent+=' · Payment unverified. Do not ask the guest to pay again until resolved.';return;
           }
           record.textContent=result.verified?'Confirm registration and send receipt':'Close unpaid checkout';

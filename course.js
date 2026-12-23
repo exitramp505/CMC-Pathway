@@ -124,7 +124,11 @@
   function renderLesson() {
     const lesson = lessons[currentIndex];
     const formats = CMCLessonContent.lessonFormats(lesson.content, lesson);
-    const video = videoHtml(lesson.video_url, formats.includes('video') ? 'video' : '');
+    const videos = [lesson.video_url, ...CMCLessonContent.extraVideos(lesson.content)].filter(Boolean);
+    const video = videos.length > 1 ? videos.map((url, index) => {
+      const label = `Part ${index + 1} of ${videos.length}`;
+      return `<section><h3>${label}</h3>${videoHtml(url, 'video', label)}</section>`;
+    }).join('') : videoHtml(videos[0], formats.includes('video') ? 'video' : '');
     const image = imageHtml(lesson.image_url, lesson.image_alt);
     const resource = resourceHtml(lesson.resource_url, lesson.resource_label);
     const content = CMCLessonContent.render(lesson.content);
@@ -247,16 +251,16 @@
     document.getElementById('courseRailProgress').textContent=`${percent}%`;
   }
 
-  function videoHtml(url, lessonType) {
+  function videoHtml(url, lessonType, label = 'Lesson video') {
     if (!url) {
       return lessonType === 'video'
         ? `<div class="cmcVideoPlaceholder"><span aria-hidden="true">▶</span><div><strong>Video lesson</strong><p>The video for this lesson will be added here. The written material is available below.</p></div></div>`
         : '';
     }
     const youtube = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
-    if (youtube) return `<div class="cmcVideoFrame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtube[1])}" title="Lesson video" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
+    if (youtube) return `<div class="cmcVideoFrame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtube[1])}" loading="lazy" title="${label}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
     const vimeo = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-    if (vimeo) return `<div class="cmcVideoFrame"><iframe src="https://player.vimeo.com/video/${encodeURIComponent(vimeo[1])}" title="Lesson video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>`;
+    if (vimeo) return `<div class="cmcVideoFrame"><iframe src="https://player.vimeo.com/video/${encodeURIComponent(vimeo[1])}" loading="lazy" title="${label}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>`;
     return `<a class="cmcVideoLink" href="${escapeAttribute(url)}" target="_blank" rel="noopener">Open lesson video ↗</a>`;
   }
 

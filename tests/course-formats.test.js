@@ -59,3 +59,13 @@ expectThrows(() => codec.validateContent(
 expectThrows(() => codec.serializeLesson(['article'], 'x'.repeat(codec.MAX_LENGTH)), /50,000/);
 
 console.log('Course multi-format compatibility, safety and rendering checks passed.');
+
+const parts = ['https://youtu.be/second12345','https://vimeo.com/123456'];
+const multipart = codec.serializeLesson(selected,formatted,parts);
+assert.deepEqual(codec.extraVideos(codec.validateContent(multipart)), parts);
+assert.equal(codec.lessonBody(multipart),formatted);
+assert.deepEqual(codec.extraVideos(oldMarkdown),[]);
+assert.equal(codec.serializeLesson(selected,oldMarkdown,[]),stored);
+assert.throws(() => codec.validateContent(codec.LESSON_PREFIX + JSON.stringify({
+  formats:selected, content:'', extraVideos:['javascript:alert(1)']
+})), /HTTPS/);

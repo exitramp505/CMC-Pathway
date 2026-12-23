@@ -135,6 +135,22 @@
     return typeof value === 'string' && value.startsWith(LESSON_PREFIX);
   }
 
+  function validateExtraVideos(links) {
+    if (!Array.isArray(links)) throw new Error('Invalid lesson video list.');
+    return links.map(function (link) {
+      if (typeof link === 'string' && link.length <= 2000 && /^https:\/\//i.test(link)) {
+        try {
+          if (new URL(link).protocol === 'https:') return link;
+        } catch (_) {}
+      }
+      throw new Error('Each video needs a valid HTTPS link of up to 2,000 characters.');
+    });
+  }
+
+  function extraVideos(value) {
+    return readLesson(value).extraVideos || [];
+  }
+
   function readLesson(value) {
     const stored = String(value == null ? '' : value);
     if (!isLessonEnvelope(stored)) return { content:stored, formats:null };
@@ -146,7 +162,8 @@
         typeof parsed.content !== 'string' || isLessonEnvelope(parsed.content)) {
       throw new Error('The lesson format settings are invalid.');
     }
-    return { content:parsed.content, formats:normalizeFormats(parsed.formats) };
+    return { content:parsed.content, formats:normalizeFormats(parsed.formats),
+      extraVideos:validateExtraVideos(parsed.extraVideos === undefined ? [] : parsed.extraVideos) };
   }
 
   function lessonBody(value) {
@@ -167,11 +184,14 @@
     return normalizeFormats(inferred.length ? inferred : ['article']);
   }
 
-  function serializeLesson(formats, body) {
+  function serializeLesson(formats, body, links = []) {
     const normalized = normalizeFormats(formats);
     const content = validateBody(body);
     if (isLessonEnvelope(content)) throw new Error('Nested lesson formats are not supported.');
-    const stored = LESSON_PREFIX + JSON.stringify({ formats:normalized, content:content });
+    const envelope = { formats:normalized, content:content };
+    const videos = validateExtraVideos(links);
+    if (videos.length) envelope.extraVideos = videos;
+    const stored = LESSON_PREFIX + JSON.stringify(envelope);
     if (stored.length > MAX_LENGTH) throw new Error('Lesson content exceeds the 50,000-character limit.');
     return stored;
   }
@@ -180,7 +200,7 @@
     const stored = String(value == null ? '' : value).trim();
     if (!isLessonEnvelope(stored)) return validateBody(stored);
     const parsed = readLesson(stored);
-    return serializeLesson(parsed.formats, parsed.content);
+    return serializeLesson(parsed.formats, parsed.content, parsed.extraVideos);
   }
 
   function inlineMarkdown(value) {
@@ -373,7 +393,7 @@
     PREFIX:PREFIX, LESSON_PREFIX:LESSON_PREFIX, MAX_LENGTH:MAX_LENGTH,
     LESSON_FORMATS:LESSON_FORMATS, isRichText:isRichText, isLessonEnvelope:isLessonEnvelope,
     readDelta:readDelta, serializeDelta:serializeDelta, validateContent:validateContent,
-    lessonBody:lessonBody, lessonFormats:lessonFormats, serializeLesson:serializeLesson,
+    extraVideos:extraVideos, lessonBody:lessonBody, lessonFormats:lessonFormats, serializeLesson:serializeLesson,
     render:render, renderMarkdown:renderMarkdown, renderReflectionPrompt:renderReflectionPrompt, safeUrl:safeUrl
   };
 });

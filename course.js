@@ -124,14 +124,21 @@
   function renderLesson() {
     const lesson = lessons[currentIndex];
     const formats = CMCLessonContent.lessonFormats(lesson.content, lesson);
-    const videos = [lesson.video_url, ...CMCLessonContent.extraVideos(lesson.content)].filter(Boolean);
-    const video = videos.length > 1 ? videos.map((url, index) => {
-      const label = `Part ${index + 1} of ${videos.length}`;
-      return `<section><h3>${label}</h3>${videoHtml(url, 'video', label)}</section>`;
-    }).join('') : videoHtml(videos[0], formats.includes('video') ? 'video' : '');
     const image = imageHtml(lesson.image_url, lesson.image_alt);
     const resource = resourceHtml(lesson.resource_url, lesson.resource_label);
-    const content = CMCLessonContent.render(lesson.content);
+    const parts = CMCLessonContent.lessonParts(lesson).filter(part => part.url || part.body);
+    if (!parts.length) parts.push({url:'', body:''});
+    const sections = parts.map((part, i) => {
+      const multiple = parts.length > 1;
+      const label = `Part ${i + 1} of ${parts.length}`;
+      const video = multiple ? videoHtml(part.url, '', label)
+        : videoHtml(part.url, formats.includes('video') ? 'video' : '');
+      const content = CMCLessonContent.render(part.body);
+      const prose = content ? `<div class="cmcLessonProse">${content}</div>`
+        : (!multiple && formats.includes('article') && canEditCourse ? '<div class="cmcLessonProse"><p>No written content has been added to this lesson.</p></div>' : '');
+      const block = video + (i === parts.length - 1 ? image : '') + prose;
+      return multiple ? `<h2 class="cmcEyebrow" style="margin:32px 0 12px">${label}</h2>${block}` : block;
+    }).join('');
     const format = lessonTypeLabel(formats);
     const lessonElement = document.getElementById('lessonContent');
     lessonElement.innerHTML = `
@@ -144,9 +151,7 @@
         ${lesson.summary ? `<div class="cmcLessonLead"><p class="cmcLessonSummary">${escapeHtml(lesson.summary)}</p></div>` : ''}
       </header>
       <div class="cmcLessonMain">
-        ${video}
-        ${image}
-        ${content ? `<div class="cmcLessonProse">${content}</div>` : (formats.includes('article') && canEditCourse ? '<div class="cmcLessonProse"><p>No written content has been added to this lesson.</p></div>' : '')}
+        ${sections}
         ${resource}
         ${reflectionHtml(lesson)}
         <footer class="cmcLessonFooter">

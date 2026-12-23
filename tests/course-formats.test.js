@@ -69,3 +69,19 @@ assert.equal(codec.serializeLesson(selected,oldMarkdown,[]),stored);
 assert.throws(() => codec.validateContent(codec.LESSON_PREFIX + JSON.stringify({
   formats:selected, content:'', extraVideos:['javascript:alert(1)']
 })), /HTTPS/);
+
+const firstVideo = 'https://youtu.be/first123456';
+const readParts = content => codec.lessonParts({video_url:firstVideo,content});
+assert.deepEqual(readParts(multipart).map(p => p.body), ['', '', formatted]);
+const combined = codec.serializeLesson(selected, 'Wrap up', parts, [formatted,'Discuss']);
+assert.deepEqual(readParts(codec.validateContent(combined)), [
+  {url:firstVideo, body:formatted}, {url:parts[0], body:'Discuss'}, {url:parts[1], body:'Wrap up'}
+]);
+assert.equal(codec.validateContent(multipart), multipart);
+assert.equal(readParts(codec.serializeLesson(selected,'Draft',[''],['Intro']))[1].body,'Draft');
+assert.throws(() => codec.serializeLesson(selected,'',parts,['missing']), /number/);
+assert.throws(() => codec.serializeLesson(selected,'',parts,[multipart,'']), /section/);
+assert.throws(() => codec.serializeLesson(selected,'',parts,['x'.repeat(49990),'']), /50,000/);
+assert.throws(() => codec.validateContent(codec.LESSON_PREFIX + JSON.stringify({
+  formats:selected, content:'', extraVideos:parts, partBodies:[codec.PREFIX+'invalid','']
+})));

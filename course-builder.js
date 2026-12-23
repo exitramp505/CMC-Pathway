@@ -146,9 +146,7 @@
     setNodeValue(node, '[data-lesson-summary]', data.summary);
     node._legacyType = data.lesson_type || 'article';
     node._savedStoredContent = data.content || '';
-    let savedBody = data.content || '';
     try {
-      savedBody = CMCLessonContent.lessonBody(data.content);
       node._initialFormats = CMCLessonContent.lessonFormats(data.content, data);
     } catch (_) {
       node._initialFormats = [node._legacyType];
@@ -164,7 +162,6 @@
         updateLessonSummary(node);
       });
     });
-    initLessonEditor(node, savedBody);
     initVideos(node, data);
     setNodeValue(node, '[data-lesson-image]', data.image_url);
     setNodeValue(node, '[data-lesson-image-alt]', data.image_alt);
@@ -192,8 +189,11 @@
   }
 
 
-  function videoLinks(node) {
-    return [...node.querySelectorAll('[data-lesson-video]')].map(input => input.value.trim()).filter(Boolean);
+  function readParts(node) {
+    return [...node.querySelector('[data-video-list]').children].map(row => ({
+      url:row.querySelector('[data-lesson-video]').value.trim(),
+      body:getLessonContent(row)
+    }));
   }
 
   function initVideos(node, data) {
@@ -202,20 +202,25 @@
     function numberParts() {
       [...list.children].forEach((row, i) => {
         const part = 'Part ' + (i + 1);
-        row.querySelector('span').textContent = part;
+        row.querySelector('span').textContent = part + ' · Video link (optional)';
+        row.querySelector('.cmcRichLabel').textContent = 'Written content for ' + part;
+        (row._quill?.root || row.querySelector('[data-lesson-content]')).setAttribute('aria-label', 'Written content for ' + part);
         const [up, down, remove] = row.querySelectorAll('button');
         up.disabled = i === 0;
         down.disabled = i === list.children.length - 1;
         up.setAttribute('aria-label', 'Move ' + part + ' up');
         down.setAttribute('aria-label', 'Move ' + part + ' down');
-        remove.setAttribute('aria-label', 'Remove ' + part);
+        remove.textContent = list.children.length === 1 ? 'Clear video' : 'Remove part';
+        remove.setAttribute('aria-label', list.children.length === 1 ? 'Clear video' : 'Remove ' + part);
       });
     }
-    function addPart(url) {
+    function addPart({url, body}) {
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:10px';
-      row.innerHTML = '<label style="flex:1 1 240px;min-width:0"><span></span><input data-lesson-video type="url" maxlength="2000" pattern="https://.+" placeholder="YouTube or Vimeo link"></label>' +
-        '<div class="cmcReorderActions"><button type="button">↑</button><button type="button">↓</button><button type="button">Remove</button></div>';
+      row.style.cssText = 'min-width:0;margin-bottom:20px';
+      row.innerHTML = '<div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+        '<label style="flex:1 1 240px;min-width:0"><span></span><input data-lesson-video type="url" maxlength="2000" pattern="https://.+" placeholder="YouTube or Vimeo link"></label>' +
+        '<div class="cmcReorderActions"><button type="button">↑</button><button type="button">↓</button><button type="button">Remove part</button></div></div>' +
+        '<div class="cmcRichField"><span class="cmcRichLabel"></span><div data-lesson-content class="cmcRichEditor"></div></div>';
       const input = row.querySelector('input');
       input.value = url;
       input.addEventListener('input', () => {
@@ -234,6 +239,8 @@
       down.onclick = () => { list.insertBefore(row.nextElementSibling, row); changed(); };
       remove.onclick = () => {
         const neighbor = row.nextElementSibling || row.previousElementSibling;
+        if (neighbor && (input.value || getLessonContent(row)) &&
+            !window.confirm('Remove this part, including its video link and written content?')) return;
         if (neighbor) row.remove();
         else input.value = '';
         numberParts();
@@ -241,13 +248,13 @@
         queueAutosave();
       };
       list.append(row);
+      initLessonEditor(row, body);
       return input;
     }
-    addPart(data.video_url || '');
-    CMCLessonContent.extraVideos(data.content).forEach(addPart);
+    CMCLessonContent.lessonParts(data).forEach(addPart);
     numberParts();
     node.querySelector('[data-add-video]').onclick = () => {
-      const input = addPart('');
+      const input = addPart({url:'',body:''});
       numberParts();
       input.focus();
     };
@@ -425,17 +432,17 @@
     return JSON.stringify(left) === JSON.stringify(right);
   }
 
-  function getStoredLessonContent(node) {
-    const body = getLessonContent(node);
+  function getStoredLessonContent(node, parts) {
+    const body = parts[parts.length - 1].body;
     const formats = selectedLessonFormats(node);
-    const extras = videoLinks(node).slice(1);
-    const savedExtras = CMCLessonContent.extraVideos(node._savedStoredContent);
-    if (JSON.stringify(extras) === JSON.stringify(savedExtras) && body === node._savedContent && sameFormats(formats, node._initialFormats)) {
-      return node._savedStoredContent;
-    }
-    if (extras.length || CMCLessonContent.isLessonEnvelope(node._savedStoredContent)
+    const saved = CMCLessonContent.lessonParts({content:node._savedStoredContent});
+    const unchanged = saved.length === parts.length && saved.every((part, i) =>
+      part.body === parts[i].body && (!i || part.url === parts[i].url));
+    if (unchanged && sameFormats(formats, node._initialFormats)) return node._savedStoredContent;
+    if (parts.length > 1 || CMCLessonContent.isLessonEnvelope(node._savedStoredContent)
         || !sameFormats(formats, node._initialFormats)) {
-      return CMCLessonContent.serializeLesson(formats, body, extras);
+      return CMCLessonContent.serializeLesson(formats, body,
+        parts.slice(1).map(part => part.url), parts.slice(0, -1).map(part => part.body));
     }
     return body;
   }
@@ -454,12 +461,16 @@
       .map(lesson => [lesson.id, lesson]));
     document.querySelectorAll('[data-lesson]').forEach(node => {
       const saved = savedById.get(node.dataset.id);
-      if (!saved || getStoredLessonContent(node) !== saved.content) return;
+      if (!saved) return;
+      const parts = readParts(node);
+      if (parts[0].url !== saved.video_url || getStoredLessonContent(node, parts) !== saved.content) return;
       node._savedStoredContent = saved.content;
-      node._savedContent = CMCLessonContent.lessonBody(saved.content);
+      [...node.querySelector('[data-video-list]').children].forEach((row, i) => {
+        row._savedContent = parts[i].body;
+        row._richDirty = false;
+      });
       node._initialFormats = selectedLessonFormats(node);
       node._legacyType = saved.lesson_type;
-      node._richDirty = false;
     });
   }
 
@@ -640,22 +651,25 @@
       id:module.dataset.id || '',
       title:module.querySelector('[data-module-title]').value,
       description:module.querySelector('[data-module-description]').value,
-      lessons:[...module.querySelectorAll('[data-lesson]')].map(lesson => ({
-        id:lesson.dataset.id || '',
-        title:lesson.querySelector('[data-lesson-title]').value,
-        summary:lesson.querySelector('[data-lesson-summary]').value,
-        lesson_type:legacyLessonType(lesson),
-        content:getStoredLessonContent(lesson),
-        video_url:videoLinks(lesson)[0] || '',
-        image_url:lesson.querySelector('[data-lesson-image]').value,
-        image_alt:lesson.querySelector('[data-lesson-image-alt]').value,
-        resource_url:lesson.querySelector('[data-lesson-resource]').value,
-        resource_label:lesson.querySelector('[data-lesson-resource-label]').value,
-        reflection_prompt:lesson.querySelector('[data-lesson-reflection]').value,
-        response_required:lesson.querySelector('[data-lesson-response]').checked,
-        estimated_minutes:Number(lesson.querySelector('[data-lesson-minutes]').value || 0),
-        is_required:lesson.querySelector('[data-lesson-required]').checked
-      }))
+      lessons:[...module.querySelectorAll('[data-lesson]')].map(lesson => {
+        const parts = readParts(lesson);
+        return {
+          id:lesson.dataset.id || '',
+          title:lesson.querySelector('[data-lesson-title]').value,
+          summary:lesson.querySelector('[data-lesson-summary]').value,
+          lesson_type:legacyLessonType(lesson),
+          content:getStoredLessonContent(lesson, parts),
+          video_url:parts[0].url,
+          image_url:lesson.querySelector('[data-lesson-image]').value,
+          image_alt:lesson.querySelector('[data-lesson-image-alt]').value,
+          resource_url:lesson.querySelector('[data-lesson-resource]').value,
+          resource_label:lesson.querySelector('[data-lesson-resource-label]').value,
+          reflection_prompt:lesson.querySelector('[data-lesson-reflection]').value,
+          response_required:lesson.querySelector('[data-lesson-response]').checked,
+          estimated_minutes:Number(lesson.querySelector('[data-lesson-minutes]').value || 0),
+          is_required:lesson.querySelector('[data-lesson-required]').checked
+        };
+      })
     }));
     return {
       id:currentCourse?.id || draftCourseId,

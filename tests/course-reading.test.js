@@ -38,9 +38,9 @@ assert.doesNotThrow(() => removeDuplicateLessonHeading(null, 'Example'));
 
 assert.ok(course.includes('<header class="cmcLessonHeader">'));
 assert.ok(course.includes('<div class="cmcLessonMain">'));
-assert.ok(course.includes('CMCLessonContent.render(lesson.content)'));
+assert.ok(course.includes('CMCLessonContent.render(part.body)'));
 assert.ok(course.includes('reflectionHtml(lesson)'));
-assert.ok(course.includes('videoHtml(lesson.video_url'));
+assert.ok(course.includes('videoHtml(part.url'));
 assert.ok(course.includes('button.setAttribute(\'aria-expanded\''));
 assert.ok(course.includes('button.setAttribute(\'title\', action)'));
 assert.ok(course.includes('setSidebarCollapsed(!app.classList.contains(\'sidebar-collapsed\'))'));

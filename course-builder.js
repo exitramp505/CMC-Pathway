@@ -2,7 +2,38 @@
   window.CMCBuilderUI?.initShell({ shellId:'courseBuilderShell', toggleId:'courseBuilderSidebarToggle', storageKey:'cmcCourseBuilderSidebarCollapsed' });
   const session = await dcAuth.getCurrentSession().catch(() => null);
   if (!session?.user) { window.location.href = 'login.html'; return; }
-  const token = session.access_token || '';
+  // A builder tab can stay open beyond the lifetime of its initial access token.
+  let refreshing;
+  function sessionError() {
+    const error = new Error('Sign in again with the same account in a new tab, then return here and retry. Keep this tab open.');
+    error.statusCode = 401;
+    return error;
+  }
+
+  async function builderRequest(url, options = {}) {
+    const send = current => {
+      if (!current?.access_token || current.user?.id !== session.user.id) throw sessionError();
+      return fetch(url, {...options, headers:{...options.headers, Authorization:'Bearer ' + current.access_token}});
+    };
+    const initial = await dcAuth.getCurrentSession();
+    const response = await send(initial);
+    if (response.status !== 401) return response;
+
+    // Another tab may have renewed the session while this request was in flight.
+    let current = await dcAuth.getCurrentSession();
+    if (!current || current.user?.id !== session.user.id) throw sessionError();
+    if (current.access_token === initial.access_token) {
+      if (!refreshing) {
+        refreshing = dcAuth.getSupabaseClient().then(client => client.auth.refreshSession())
+          .finally(() => { refreshing = null; });
+      }
+      const result = await refreshing.catch(() => null);
+      current = result?.data?.session;
+    }
+    const retry = await send(current);
+    if (retry.status === 401) throw sessionError();
+    return retry;
+  }
   const params = new URLSearchParams(window.location.search);
   let courseId = params.get('id') || '';
   // Independently load the course and check the current administrator role.
@@ -11,9 +42,7 @@
   const profilePromise = dcAuth.getProfile(session.user.id).catch(() => null);
   const initialCoursePromise = courseId ? (async () => {
     try {
-      const response = await fetch(`/.netlify/functions/course-admin?id=${encodeURIComponent(courseId)}`, {
-        headers:{ Authorization:`Bearer ${token}` }
-      });
+      const response = await builderRequest(`/.netlify/functions/course-admin?id=${encodeURIComponent(courseId)}`);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load course.');
       return { data };
@@ -29,7 +58,7 @@
   const draftCourseId = window.crypto.randomUUID();
   let lastSavedPayload = null;
   let saveBlocked = false;
-  let publishQueued = false;
+  let queuedStatus = null;
   let retryStatus = 'draft';
   let autosaveTimer = 0;
   let saveInFlight = false;
@@ -358,12 +387,10 @@
           reader.onerror = reader.onabort = () => reject(new Error('The image file could not be read.'));
           reader.readAsDataURL(file);
         });
-        const session = await dcAuth.getCurrentSession().catch(() => null);
-        if (!session?.access_token) throw new Error('Sign in again before uploading images.');
         if (!node.isConnected) return;
-        const response = await fetch('/.netlify/functions/site-media-upload', {
+        const response = await builderRequest('/.netlify/functions/site-media-upload', {
           method:'POST',
-          headers:{Authorization:`Bearer ${session.access_token}`, 'Content-Type':'application/json'},
+          headers:{'Content-Type':'application/json'},
           body:JSON.stringify({content_type:file.type, data:encoded})
         });
         const result = await response.json().catch(() => ({}));
@@ -374,6 +401,7 @@
         quill.insertEmbed(Math.max(0, Math.min(index, quill.getLength() - 1)), 'image', result.url, 'user');
         announce('Image uploaded.');
       } catch (error) {
+        if (error.statusCode === 401) document.getElementById('builderSignIn').classList.remove('hidden');
         if (node.isConnected) announce(error.message || 'The image could not be uploaded.', true);
       } finally {
         quill.off('text-change', trackPosition);
@@ -707,7 +735,7 @@
     }
     if (saveInFlight) {
       if (options.automatic) autosaveQueued = true;
-      else publishQueued = true;
+      else queuedStatus = status;
       return false;
     }
     let payload, patch;
@@ -729,9 +757,9 @@
     else setMessage(status === 'published' ? 'Publishing course…' : 'Saving draft…');
 
     try {
-      const response = await fetch('/.netlify/functions/course-admin', {
+      const response = await builderRequest('/.netlify/functions/course-admin', {
         method:'POST',
-        headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token},
+        headers:{'Content-Type':'application/json'},
         body:JSON.stringify(patch)
       });
       const data = await response.json().catch(() => ({}));
@@ -752,6 +780,7 @@
       lastSavedPayload = payload;
       lastSavedSignature = JSON.stringify(payload);
       document.getElementById('retrySaveBtn').classList.add('hidden');
+      document.getElementById('builderSignIn').classList.add('hidden');
       saveEditorSnapshot(payload);
       const slugElement = document.getElementById('courseSlug');
       if (!slugElement.value.trim() || slugElement.value.trim() === payload.slug) {
@@ -775,6 +804,7 @@
       const conflict = error.statusCode === 409;
       const unready = error.statusCode === 503 || error.statusCode === 428;
       retryStatus = status;
+      document.getElementById('builderSignIn').classList.toggle('hidden', error.statusCode !== 401);
       if (conflict || unready) {
         saveBlocked = true;
         clearTimeout(autosaveTimer);
@@ -797,9 +827,10 @@
     } finally {
       saveInFlight = false;
       setWorking(false);
-      if (!saveBlocked && publishQueued) {
-        publishQueued = false;
-        await save('published');
+      if (!saveBlocked && queuedStatus) {
+        const nextStatus = queuedStatus;
+        queuedStatus = null;
+        await save(nextStatus);
       } else if (!saveBlocked && autosaveQueued) {
         autosaveQueued = false;
         queueAutosave();

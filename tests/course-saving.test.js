@@ -87,3 +87,37 @@ duplicate.modules.push(structuredClone(duplicate.modules[0]));
 assert.throws(()=>Patch.diff(original,duplicate,4),/Duplicate/i);
 
 console.log('Atomic course patch and changed-only autosave regression tests passed.');
+
+async function testBuilderSession() {
+  const start = script.indexOf('  let refreshing;');
+  const end = script.indexOf('  const params =', start);
+  assert.ok(start > 0 && end > start);
+  let current = {user:{id:'admin'}, access_token:'current'};
+  let allowed = 'renewed';
+  const calls = [];
+  const auth = {
+    getCurrentSession:async () => current,
+    getSupabaseClient:async () => ({auth:{refreshSession:async () => {
+      current = {...current, access_token:'renewed'};
+      return {data:{session:current}};
+    }}})
+  };
+  const send = async (_, options) => {
+    calls.push(options);
+    return {status:options.headers.Authorization === 'Bearer ' + allowed ? 200 : 401};
+  };
+  const request = new Function('session','dcAuth','fetch',
+    script.slice(start,end) + '\nreturn builderRequest;')({user:{id:'admin'}},auth,send);
+  assert.equal((await request('/save',{method:'POST',body:'patch'})).status,200);
+  assert.deepEqual(calls.map(c => c.headers.Authorization),['Bearer current','Bearer renewed']);
+  assert.ok(calls.every(c => c.body === 'patch'));
+  allowed = 'signed-in';
+  await assert.rejects(request('/save'), /Sign in again/);
+  assert.equal(calls.length,4);
+  current = {user:{id:'different'},access_token:allowed};
+  await assert.rejects(request('/save'), /same account/);
+  assert.equal(calls.length,4);
+  current = {user:{id:'admin'},access_token:allowed};
+  assert.equal((await request('/save')).status,200);
+}
+testBuilderSession().catch(error => { console.error(error); process.exitCode = 1; });

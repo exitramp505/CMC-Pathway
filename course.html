@@ -6,6 +6,34 @@
   <title>Course | CMC Pathway</title>
   <link rel="stylesheet" href="style.css?v=146">
   <link rel="icon" type="image/svg+xml" href="cmc-logo-mark.svg">
+  <style>
+    #participantForm fieldset:not(:last-of-type)::after {
+      content: "";
+      display: block;
+      margin-top: 18px;
+      border-bottom: 1px solid rgba(41, 61, 72, .19);
+    }
+    #participantForm legend {
+      font-size: 1.1rem;
+      line-height: 1.45;
+      padding: 0;
+      margin-bottom: 5px;
+    }
+    #participantForm fieldset > small {
+      display: block;
+      color: #54646b;
+      margin-bottom: 8px;
+    }
+    #participantForm fieldset > label:not(.cmcReflectionResponse) {
+      margin: 0;
+      min-height: 44px;
+      box-sizing: border-box;
+    }
+    #participantForm fieldset label > span {
+      font-weight: 500;
+      line-height: 1.5;
+    }
+  </style>
 </head>
 <body class="cmcPathwayBody cmcCourseBody">
 <a class="cmcSkipLink" href="#courseApp">Skip to main content</a>

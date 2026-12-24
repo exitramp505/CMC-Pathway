@@ -71,7 +71,20 @@
   });
   document.getElementById('collapseAllBtn').addEventListener('click', toggleAllModules);
   document.getElementById('courseDetailsToggle').addEventListener('click', toggleCourseDetails);
-  document.getElementById('publishBtn').addEventListener('click', () => save('published'));
+  const publishBtn = document.getElementById('publishBtn');
+  const publishLabel = publishBtn.textContent;
+  let feedbackTimer;
+  function resetPublishFeedback() {
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+    publishBtn.textContent = publishLabel;
+  }
+  function confirmPublished() {
+    resetPublishFeedback();
+    publishBtn.textContent = '✓ Published';
+    feedbackTimer = setTimeout(resetPublishFeedback, 4000);
+  }
+  publishBtn.addEventListener('click', () => save('published'));
   document.getElementById('retrySaveBtn').addEventListener('click', () => {
     document.getElementById('retrySaveBtn').classList.add('hidden');
     save(retryStatus);
@@ -639,6 +652,7 @@
   function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;' }[character])); }
 
   function queueAutosave() {
+    resetPublishFeedback();
     if (isHydrating || saveBlocked) return;
     clearTimeout(autosaveTimer);
     setAutosaveStatus('Changes waiting to save…');
@@ -716,6 +730,7 @@
   }
 
   async function save(status, options = {}) {
+    resetPublishFeedback();
     if (saveBlocked) {
       setAutosaveStatus('Saving is paused to protect your edits. Please reload after copying any unsaved text.', true);
       return false;
@@ -747,12 +762,16 @@
       return false;
     }
     if (!CMCCoursePatch.hasChanges(patch)) {
-      if (status === 'published' && !options.automatic) setMessage('Course is already published.');
+      if (requiresCompleteCourse && currentCourse?.status === 'published') {
+        setMessage('Course is already published.');
+        confirmPublished();
+      }
       setAutosaveStatus('All changes saved');
       return true;
     }
     saveInFlight = true;
     setWorking(true);
+    if (requiresCompleteCourse) publishBtn.textContent = 'Publishing…';
     if (options.automatic) setAutosaveStatus('Saving changes…');
     else setMessage(status === 'published' ? 'Publishing course…' : 'Saving draft…');
 
@@ -772,6 +791,10 @@
       if (!saved?.id || saved.save_revision === undefined || saved.save_revision === null ||
           !Number.isSafeInteger(Number(saved.save_revision))) {
         throw new Error('The server did not confirm a safe save.');
+      }
+
+      if (requiresCompleteCourse && saved.status !== 'published') {
+        throw new Error('Publication was not confirmed. Please retry.');
       }
 
       // Only a successful database transaction advances the revision/snapshot.
@@ -798,6 +821,7 @@
       updateCourseDetailsSummary();
 
       if (JSON.stringify(buildPayload(currentCourse.status)) !== lastSavedSignature) autosaveQueued = true;
+      if (requiresCompleteCourse && !autosaveQueued) confirmPublished();
       setAutosaveStatus(autosaveQueued ? 'More changes waiting to save…' : 'All changes saved');
       return true;
     } catch (error) {
@@ -826,6 +850,7 @@
       return false;
     } finally {
       saveInFlight = false;
+      if (requiresCompleteCourse && !feedbackTimer) resetPublishFeedback();
       setWorking(false);
       if (!saveBlocked && queuedStatus) {
         const nextStatus = queuedStatus;

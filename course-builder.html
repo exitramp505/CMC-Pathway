@@ -7,6 +7,70 @@
   <link rel="stylesheet" href="style.css?v=146">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
   <link rel="icon" type="image/svg+xml" href="cmc-logo-mark.svg">
+  <style>
+    #courseBuilderShell .cmcBuilderSidebarRail {
+      top: 128px;
+      left: calc(var(--cmc-builder-sidebar-width) - 22px);
+      width: 44px;
+      gap: 16px;
+    }
+    #courseBuilderShell.sidebar-collapsed .cmcBuilderRailStatus {
+      transform: translateX(calc(var(--cmc-builder-sidebar-width) / -2));
+    }
+    #courseBuilderSidebarToggle {
+      position: relative;
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      min-width: 44px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      color: var(--cmcSlate);
+      cursor: pointer;
+    }
+    #courseBuilderSidebarToggle svg { display: none; }
+    #courseBuilderSidebarToggle::before,
+    #courseBuilderSidebarToggle::after {
+      content: "";
+      grid-area: 1 / 1;
+    }
+    #courseBuilderSidebarToggle::before {
+      width: 32px;
+      height: 32px;
+      background: #fffdf8;
+      border: 1px solid rgba(41,61,72,.16);
+      border-radius: 50%;
+      box-shadow: 0 2px 5px rgba(41,61,72,.12);
+    }
+    #courseBuilderSidebarToggle::after {
+      width: 8px;
+      height: 8px;
+      border: solid var(--cmcSlate);
+      border-width: 0 2px 2px 0;
+      transform: translateX(2px) rotate(135deg);
+    }
+    #courseBuilderSidebarToggle[aria-expanded="false"]::after { transform: translateX(-2px) rotate(-45deg); }
+    #courseBuilderSidebarToggle:hover::before { background: #e1f2ed; }
+    #courseBuilderSidebarToggle:focus-visible { outline: 3px solid var(--cmcEmber); outline-offset: 1px; }
+    @media(max-width:720px) {
+      #courseBuilderShell .cmcBuilderSidebarRail {
+        position: absolute;
+        top: 12px;
+        left: auto;
+        right: 12px;
+        width: auto;
+      }
+      #courseBuilderShell.sidebar-collapsed .cmcBuilderSidebarRail { left: 20px; flex-direction: row-reverse; }
+      #courseBuilderShell.sidebar-collapsed .cmcBuilderRailStatus { transform: none; }
+      #courseBuilderSidebarToggle::after { transform: translateY(2px) rotate(-135deg); }
+      #courseBuilderSidebarToggle[aria-expanded="false"]::after { transform: translateY(-2px) rotate(45deg); }
+    }
+  </style>
 </head>
 <body class="cmcPathwayBody">
 <a class="cmcSkipLink" href="#main-content">Skip to main content</a>

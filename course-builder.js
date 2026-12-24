@@ -205,6 +205,7 @@
       });
     });
     initVideos(node, data);
+    initForm(node, data);
     setNodeValue(node, '[data-lesson-image]', data.image_url);
     setNodeValue(node, '[data-lesson-image-alt]', data.image_alt);
     setNodeValue(node, '[data-lesson-resource]', data.resource_url);
@@ -230,6 +231,141 @@
     if (!options.collapsed && !data.id) node.querySelector('[data-lesson-title]').focus();
   }
 
+
+  function nextStepQuestions() {
+    return [
+      {type:'multiple', required:true, prompt:'Which opportunities interest you?', options:[
+        'Explore a calling to plant a church','Help my church become a multiplying church',
+        'Join a church-planting team','Start a new ministry','Make disciples and develop leaders',
+        'Coach or mentor church planters','Support church planting through prayer, giving, or practical help',
+        'Learn more about church multiplication','I’m still discerning where I fit']},
+      {type:'single', required:true, prompt:'Where are you in this journey?', options:[
+        'Curious — I’d like to learn more','Exploring — I’m considering how to participate',
+        'Discerning — I’m praying about a specific opportunity','Preparing — I’m ready to take a step',
+        'Already involved — I’d welcome further development or support']},
+      {type:'text', required:false, prompt:'What do you sense God may be inviting you to do?', options:[]},
+      {type:'multiple', required:false, prompt:'How could the Church Multiplication Collective help you?', options:[
+        'A conversation with a CMC leader','Help discerning a calling to plant a church',
+        'Explore my ministry readiness','Resources and training','A consultation for my church',
+        'Connections with planters or planting teams','Ways to support church multiplication']},
+      {type:'single', required:true, prompt:'May a CMC leader contact you about your responses?',
+        options:['Yes, I would welcome a conversation','No, not at this time']}
+    ];
+  }
+
+  function readQuestions(node) {
+    if (!node.querySelector('[data-lesson-format][value="form"]').checked) return [];
+    return CMCLessonContent.validateQuestions([...node.querySelector('[data-questions]').children].map(row => ({
+      type:row.querySelector('select').value,
+      prompt:row.querySelector('[data-prompt]').value,
+      required:row.querySelector('[type=checkbox]').checked,
+      options:row.querySelector('textarea').value.split('\n').map(s => s.trim()).filter(Boolean)
+    })));
+  }
+
+  function initForm(node, data) {
+    const toggle = node.querySelector('[data-lesson-format][value="form"]');
+    const panel = node.querySelector('[data-form-editor]');
+    const list = panel.querySelector('[data-questions]');
+    const results = panel.querySelector('[data-submissions]');
+    const view = panel.querySelector('[data-form-results]');
+    function number() {
+      [...list.children].forEach((row,i) => {
+        row.querySelector('[data-number]').textContent = 'Question ' + (i+1);
+        const [up,down,remove] = row.querySelectorAll('button');
+        up.disabled = i === 0;
+        down.disabled = i === list.children.length-1;
+        [up,down,remove].forEach((b,n) => b.setAttribute('aria-label',
+          ['Move question up','Move question down','Remove question'][n] + ' ' + (i+1)));
+      });
+    }
+    function add(q = {}) {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:grid;gap:10px;margin:18px 0;padding-top:14px;border-top:1px solid #dae1df';
+      row.innerHTML = `<label><span data-number></span><input data-prompt maxlength="300" placeholder="Enter a question"></label>
+        <label><span>Answer type</span><select>
+          <option value="single">Select one</option><option value="multiple">Select all that apply</option>
+          <option value="text">Written answer</option></select></label>
+        <label data-options><span>Choices · one per line</span><textarea rows="4"></textarea></label>
+        <label class="cmcRequiredToggle"><input type="checkbox">Answer required</label>
+        <div class="cmcReorderActions"><button type="button">↑</button><button type="button">↓</button>
+        <button type="button">Remove question</button></div>`;
+      const select = row.querySelector('select');
+      const prompt = row.querySelector('[data-prompt]');
+      prompt.value = q.prompt || '';
+      select.value = q.type || 'single';
+      select.onchange = () => row.querySelector('[data-options]').classList.toggle('hidden', select.value === 'text');
+      select.onchange();
+      row.querySelector('textarea').value = (q.options || []).join('\n');
+      row.querySelector('[type=checkbox]').checked = !!q.required;
+      const [up,down,remove] = row.querySelectorAll('button');
+      function changed() { number(); queueAutosave(); }
+      up.onclick = () => { list.insertBefore(row,row.previousElementSibling); changed(); };
+      down.onclick = () => { list.insertBefore(row.nextElementSibling,row); changed(); };
+      remove.onclick = () => {
+        if (prompt.value && !confirm('Remove this question from the form?')) return;
+        row.remove();
+        changed();
+      };
+      list.append(row);
+      number();
+      return prompt;
+    }
+    CMCLessonContent.questions(data.content).forEach(add);
+    function sync() {
+      panel.classList.toggle('hidden',!toggle.checked);
+      panel.disabled = !toggle.checked;
+      if (toggle.checked && !list.children.length) add();
+    }
+    sync();
+    toggle.addEventListener('change', () => {
+      if (!toggle.checked && [...list.querySelectorAll('[data-prompt],textarea')].some(el => el.value) &&
+          !confirm('Remove the form from this lesson? Existing responses will be kept.')) toggle.checked = true;
+      sync();
+      updateLessonSummary(node);
+    });
+    panel.querySelector('[data-new-question]').onclick = () => {
+      if (list.children.length >= 20) return setMessage('A form can have up to 20 questions.',true);
+      add().focus();
+    };
+    panel.querySelector('[data-form-template]').onclick = () => {
+      if ([...list.querySelectorAll('input,textarea')].some(el => el.type !== 'checkbox' && el.value) &&
+          !confirm('Replace these questions with the five Your Next Step questions?')) return;
+      list.replaceChildren();
+      nextStepQuestions().forEach(add);
+      queueAutosave();
+    };
+    view.onclick = async () => {
+      if (view.dataset.open) {
+        results.replaceChildren();
+        delete view.dataset.open;
+        view.textContent = 'View responses';
+        return;
+      }
+      view.disabled = true;
+      try {
+        const response = await builderRequest('/.netlify/functions/course-admin?responses=' + encodeURIComponent(node.dataset.id));
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to load responses.');
+        results.textContent = result.responses.length ? 'Latest responses (up to 100)' : 'No responses yet.';
+        for (const item of result.responses) {
+          const details = document.createElement('details');
+          const heading = document.createElement('summary');
+          heading.textContent = [item.name,item.email,new Date(item.updated_at).toLocaleString()].filter(Boolean).join(' · ');
+          const answer = document.createElement('div');
+          answer.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;padding:12px';
+          const saved = CMCLessonContent.readResponse(item.response_text);
+          answer.textContent = saved.responses.map(r => r.prompt + '\n' + (r.values.join(', ') || 'Skipped'))
+            .concat(saved.reflection).join('\n\n');
+          details.append(heading,answer);
+          results.append(details);
+        }
+        view.dataset.open = 'true';
+        view.textContent = 'Hide responses';
+      } catch (error) { results.textContent = error.message; }
+      finally { view.disabled = false; }
+    };
+  }
 
   function readParts(node) {
     return [...node.querySelector('[data-video-list]').children].map(row => ({
@@ -477,13 +613,15 @@
     const body = parts[parts.length - 1].body;
     const formats = selectedLessonFormats(node);
     const saved = CMCLessonContent.lessonParts({content:node._savedStoredContent});
-    const unchanged = saved.length === parts.length && saved.every((part, i) =>
+    const questions = readQuestions(node);
+    const unchanged = JSON.stringify(questions) === JSON.stringify(CMCLessonContent.questions(node._savedStoredContent))
+      && saved.length === parts.length && saved.every((part, i) =>
       part.body === parts[i].body && (!i || part.url === parts[i].url));
     if (unchanged && sameFormats(formats, node._initialFormats)) return node._savedStoredContent;
-    if (parts.length > 1 || CMCLessonContent.isLessonEnvelope(node._savedStoredContent)
+    if (questions.length || parts.length > 1 || CMCLessonContent.isLessonEnvelope(node._savedStoredContent)
         || !sameFormats(formats, node._initialFormats)) {
       return CMCLessonContent.serializeLesson(formats, body,
-        parts.slice(1).map(part => part.url), parts.slice(0, -1).map(part => part.body));
+        parts.slice(1).map(part => part.url), parts.slice(0, -1).map(part => part.body), questions);
     }
     return body;
   }
@@ -491,7 +629,7 @@
   function legacyLessonType(node) {
     const formats = selectedLessonFormats(node);
     if (formats.includes(node._legacyType)) return node._legacyType;
-    return formats.find(format => format !== 'image') || 'article';
+    return formats.find(format => format !== 'image' && format !== 'form') || 'article';
   }
 
   function saveEditorSnapshot(payload) {
@@ -557,7 +695,7 @@
 
   function updateLessonSummary(lesson) {
     const title = lesson.querySelector('[data-lesson-title]').value.trim() || 'Untitled lesson';
-    const names = {article:'Written', video:'Video', image:'Image', reflection:'Reflection', resource:'Resource'};
+    const names = {article:'Written', video:'Video', image:'Image', reflection:'Reflection', resource:'Resource', form:'Form'};
     const type = selectedLessonFormats(lesson).map(format => names[format]).join(' + ') || 'Written';
     const minutes = Number(lesson.querySelector('[data-lesson-minutes]').value || 0);
     const required = lesson.querySelector('[data-lesson-required]').checked;

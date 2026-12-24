@@ -165,6 +165,7 @@
             <label><input type="checkbox" data-lesson-format value="image"><span>Image</span></label>
             <label><input type="checkbox" data-lesson-format value="reflection"><span>Reflection</span></label>
             <label><input type="checkbox" data-lesson-format value="resource"><span>Resource</span></label>
+            <label><input type="checkbox" data-lesson-format value="form"><span>Form</span></label>
           </div>
           <small>One lesson can include several formats. Your selections save with the lesson; the fields below remain available.</small>
         </fieldset>
@@ -176,6 +177,17 @@
         <label class="wide"><span>Image description</span><input data-lesson-image-alt maxlength="300" placeholder="Describe the image for participants who cannot see it"></label>
         <label><span>Resource link (optional)</span><input data-lesson-resource type="url" placeholder="https://..."></label>
         <label><span>Resource button label</span><input data-lesson-resource-label maxlength="120" placeholder="Open resource"></label>
+        <fieldset class="wide cmcLessonFormats hidden" data-form-editor>
+          <legend>Lesson form</legend>
+          <p>Participants submit answers when they complete this lesson. Finish each question to resume autosave.</p>
+          <div class="cmcReorderActions" style="flex-wrap:wrap">
+            <button type="button" data-form-template>Use “Your Next Step” template</button>
+            <button type="button" data-form-results>View responses</button>
+          </div>
+          <div data-submissions></div>
+          <div data-questions></div>
+          <button type="button" class="cmcSecondaryButton" data-new-question>+ Add question</button>
+        </fieldset>
         <label class="wide"><span>Reflection prompt (optional)</span><textarea data-lesson-reflection rows="5" maxlength="2000" placeholder="What should the participant consider or respond to?"></textarea><small>Line breaks and blank lines appear in the participant lesson. Use **bold** or *italics* for emphasis.</small></label>
         <label class="cmcRequiredToggle"><input data-lesson-required type="checkbox" checked><span>Required for completion</span></label>
         <label class="cmcRequiredToggle"><input data-lesson-response type="checkbox"><span>Collect a written response</span></label>
@@ -188,8 +200,8 @@
 <script src="auth.js?v=135"></script>
 <script src="builder-ui.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-<script src="lesson-content.js?v=5"></script>
+<script src="lesson-content.js?v=6"></script>
 <script src="course-save-patch.js?v=1"></script>
-<script src="course-builder.js?v=111"></script>
+<script src="course-builder.js?v=112"></script>
 </body>
 </html>

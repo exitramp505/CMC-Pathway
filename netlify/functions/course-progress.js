@@ -1,3 +1,4 @@
+const lessonContent = require('../../lesson-content');
 const { createClient } = require('@supabase/supabase-js');
 const { assignmentKey, assignmentRecord } = require('./_course-access');
 
@@ -17,11 +18,11 @@ exports.handler = async (event) => {
     const body = JSON.parse(event.body || '{}');
     const lessonId = String(body.lesson_id || '');
     const completed = body.completed !== false;
-    const responseText = String(body.response_text || '').trim().slice(0, 5000);
+    let responseText = String(body.response_text || '').trim().slice(0, 5000);
     if (!lessonId) return json(400, { ok:false, error:'Lesson id is required.' });
 
     const { data:lesson, error:lessonError } = await supabase
-      .from('cmc_course_lessons').select('id,course_id,response_required').eq('id', lessonId).maybeSingle();
+      .from('cmc_course_lessons').select('id,course_id,response_required,content').eq('id', lessonId).maybeSingle();
     if (lessonError) throw lessonError;
     if (!lesson) return json(404, { ok:false, error:'Lesson not found.' });
     if (lesson.response_required && !responseText) {
@@ -97,6 +98,18 @@ exports.handler = async (event) => {
         .some(item => !completedIds.has(item.id));
       if (missingEarlierLesson) {
         return json(409, { ok:false, error:'Complete the earlier lessons before continuing.' });
+      }
+    }
+
+    const items = lessonContent.questions(lesson.content);
+    if (items.length || body.form_answers !== undefined) {
+      if (!items.length || JSON.stringify(items) !== JSON.stringify(body.form_questions)) {
+        return json(409,{ok:false,error:'This form has changed. Copy any written answers and reload the lesson.'});
+      }
+      try {
+        responseText = lessonContent.formResponse(items,body.form_answers,lesson.response_required ? responseText : '');
+      } catch (error) {
+        return json(400,{ok:false,error:error.message});
       }
     }
 

@@ -33,6 +33,24 @@ exports.handler = async (event) => {
     authenticatedAt=Date.now();
 
     if (event.httpMethod === 'GET') {
+      if (event.queryStringParameters?.responses) {
+        const lessonId = requireUuid(event.queryStringParameters.responses, 'Lesson ID');
+        const {data:rows,error} = await supabase.from('cmc_course_lesson_responses')
+          .select('user_id,response_text,updated_at').eq('lesson_id',lessonId)
+          .order('updated_at',{ascending:false}).limit(100);
+        if (error) throw error;
+        if (!rows.length) return timed(json(200,{ok:true,responses:[]}));
+        const {data:profiles,error:lookup} = await supabase.from('candidate_profiles')
+          .select('id,full_name,email').in('id',rows.map(row => row.user_id));
+        if (lookup) throw lookup;
+        const byId = new Map(profiles.map(p => [p.id,p]));
+        const responses = rows.map(row => ({
+          name:byId.get(row.user_id)?.full_name || 'Participant',
+          email:byId.get(row.user_id)?.email || '',
+          updated_at:row.updated_at, response_text:row.response_text
+        }));
+        return timed(json(200,{ok:true,responses}));
+      }
       const id = String(event.queryStringParameters?.id || '');
       if (id) {
         const course = await loadCourse(supabase, id);

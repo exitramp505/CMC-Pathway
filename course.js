@@ -154,10 +154,11 @@
         ${sections}
         ${resource}
         ${reflectionHtml(lesson)}
+        ${formHtml(lesson)}
         <footer class="cmcLessonFooter">
           <button id="previousLessonBtn" class="cmcSecondaryButton" type="button"${currentIndex === 0 ? ' disabled' : ''}>← Previous</button>
           <button id="completeLessonBtn" class="cmcPrimaryButton ${lesson.completed ? 'complete' : ''}" type="button">
-            ${lesson.completed ? 'Completed ✓' : currentIndex === lessons.length - 1 ? 'Complete course' : 'Complete and continue'} 
+            ${formats.includes('form') ? (previewMode && canEditCourse ? 'Test form' : lesson.completed ? 'Update response' : currentIndex === lessons.length - 1 ? 'Submit and complete course' : 'Submit and continue') : lesson.completed ? 'Completed ✓' : currentIndex === lessons.length - 1 ? 'Complete course' : 'Complete and continue'} 
           </button>
         </footer>
       </div>`;
@@ -180,7 +181,23 @@
   async function completeCurrentLesson() {
     const lesson = lessons[currentIndex];
     const button = document.getElementById('completeLessonBtn');
-    if (lesson.completed && currentIndex < lessons.length - 1) return goTo(currentIndex + 1);
+    const items = CMCLessonContent.questions(lesson.content);
+    const originalLabel = button.textContent;
+    const submission = {};
+    if (items.length) {
+      const groups = [...document.querySelectorAll('#participantForm fieldset')];
+      const answers = groups.map(group => [...group.querySelectorAll('textarea,input:checked')].map(field => field.value));
+      const missing = items.findIndex((q,i) => q.required && !answers[i].some(v => v.trim()));
+      const notice = document.getElementById('formMessage');
+      if (missing >= 0) {
+        notice.textContent = 'Please answer question ' + (missing+1) + '.';
+        groups[missing].querySelector('textarea,input').focus();
+        return;
+      }
+      submission.form_answers = answers;
+      submission.form_questions = items;
+    }
+    if (!items.length && lesson.completed && currentIndex < lessons.length - 1) return goTo(currentIndex + 1);
     button.disabled = true;
     button.textContent = 'Saving…';
     try {
@@ -190,18 +207,27 @@
         responseField.focus();
         document.getElementById('lessonResponseMessage').textContent = 'Add your reflection before completing this lesson.';
         button.disabled = false;
-        button.textContent = 'Complete and continue';
+        button.textContent = originalLabel;
         return;
       }
+      const savedResponse = items.length ? CMCLessonContent.formResponse(items,submission.form_answers,responseText) : responseText;
+      if (items.length && previewMode && canEditCourse) {
+        document.getElementById('formMessage').textContent = 'Form complete. Preview answers were not submitted.';
+        button.disabled = false;
+        button.textContent = originalLabel;
+        return;
+      }
+      const current = (await sb.auth.getSession()).data?.session;
+      if (!current?.access_token || current.user?.id !== user.id) throw new Error('Sign in again with the same account in another tab and retry.');
       const response = await fetch('/.netlify/functions/course-progress', {
         method:'POST',
-        headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`},
-        body:JSON.stringify({lesson_id:lesson.id,completed:true,response_text:responseText})
+        headers:{'Content-Type':'application/json', Authorization:`Bearer ${current.access_token}`},
+        body:JSON.stringify({lesson_id:lesson.id,completed:true,response_text:responseText,...submission})
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save progress.');
       lesson.completed = true;
-      if (responseText) lesson.response_text = responseText;
+      if (savedResponse) lesson.response_text = savedResponse;
       updateProgress(data.progress);
       refreshOutline();
       if (data.courseComplete) return showCompletion();
@@ -281,6 +307,31 @@
     </a>`;
   }
 
+  function formHtml(lesson) {
+    const items = CMCLessonContent.questions(lesson.content);
+    if (!items.length) return '';
+    const existing = CMCLessonContent.readResponse(lesson.response_text);
+    return `<div id="participantForm" class="cmcReflection">
+      <p class="cmcEyebrow">${canEditCourse && previewMode ? 'Form preview · Answers will not be saved' : 'Your response'}</p>
+      <p>Your answers are saved with your name and can be reviewed by course administrators.</p>
+      ${items.map((q,i) => {
+        const saved = existing.responses[i];
+        const values = saved?.prompt === q.prompt ? saved.values : [];
+        const controls = q.type === 'text'
+          ? `<label class="cmcReflectionResponse"><textarea rows="4" maxlength="1500" aria-label="${escapeAttribute(q.prompt)}">${escapeHtml(values[0] || '')}</textarea></label>`
+          : `<small>${q.type === 'multiple' ? 'Select all that apply' : 'Select one'}</small>` +
+            q.options.map(option => `<label style="display:flex;align-items:baseline;gap:10px;padding:9px 0;cursor:pointer">
+              <input style="width:18px;height:18px;flex:none;accent-color:#307970" type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer${i}"
+              value="${escapeAttribute(option)}" ${values.includes(option) ? 'checked' : ''}>
+              <span>${escapeHtml(option)}</span></label>`).join('');
+        return `<fieldset style="min-width:0;border:0;margin:24px 0;padding:0">
+          <legend style="font-weight:700">${i+1}. ${escapeHtml(q.prompt)} ${q.required ? '(required)' : '(optional)'}</legend>
+          ${controls}</fieldset>`;
+      }).join('')}
+      <p id="formMessage" role="status"></p>
+    </div>`;
+  }
+
   function reflectionHtml(lesson) {
     if (!lesson.reflection_prompt && !lesson.response_required) return '';
     return `<aside class="cmcReflection">
@@ -288,14 +339,14 @@
       ${lesson.reflection_prompt ? `<div class="cmcReflectionPrompt">${CMCLessonContent.renderReflectionPrompt(lesson.reflection_prompt)}</div>` : ''}
       ${lesson.response_required ? `<label class="cmcReflectionResponse">
         <span>Your response</span>
-        <textarea id="lessonResponse" rows="5" maxlength="5000" placeholder="Write your reflection here…">${escapeHtml(lesson.response_text || '')}</textarea>
+        <textarea id="lessonResponse" rows="5" maxlength="5000" placeholder="Write your reflection here…">${escapeHtml(CMCLessonContent.questions(lesson.content).length ? CMCLessonContent.readResponse(lesson.response_text).reflection : lesson.response_text || '')}</textarea>
         <small id="lessonResponseMessage">Your response will be saved with your course progress.</small>
       </label>` : ''}
     </aside>`;
   }
 
   function lessonTypeLabel(formats) {
-    const names = {article:'Written',video:'Video',image:'Image',reflection:'Reflection',resource:'Resource'};
+    const names = {article:'Written',video:'Video',image:'Image',reflection:'Reflection',resource:'Resource',form:'Form'};
     return formats.map(format => names[format]).filter(Boolean).join(' + ') || 'Written';
   }
   function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}

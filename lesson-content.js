@@ -9,7 +9,7 @@
   'use strict';
   const PREFIX = 'cmc:delta:v1:';
   const LESSON_PREFIX = 'cmc:lesson:v1:';
-  const LESSON_FORMATS = ['article','video','image','reflection','resource'];
+  const LESSON_FORMATS = ['article','video','image','reflection','resource','form'];
   const MAX_LENGTH = 50000;
   const MAX_OPERATIONS = 8000;
 
@@ -172,6 +172,70 @@
     return urls.map((url, i) => ({url, body:bodies[i]}));
   }
 
+  // Questions travel with the lesson. Responses include a snapshot of each
+  // prompt so edits to a form cannot change the meaning of past submissions.
+  function validateQuestions(items) {
+    if (!Array.isArray(items) || !items.length || items.length > 20) {
+      throw new Error('Add 1–20 questions to the form.');
+    }
+    const validated = items.map((q, i) => {
+      if (!q || !['single','multiple','text'].includes(q.type) ||
+          typeof q.prompt !== 'string' || !q.prompt.trim() || q.prompt.length > 300) {
+        throw new Error('Enter a question for item ' + (i + 1) + '.');
+      }
+      let options = [];
+      if (q.type !== 'text') {
+        if (!Array.isArray(q.options) || q.options.some(v => typeof v !== 'string' || !v.trim() || v.length > 180)) {
+          throw new Error('Use choices of 1–180 characters.');
+        }
+        options = q.options.map(v => v.trim());
+        if (options.length < 2 || options.length > 20 || new Set(options).size !== options.length) {
+          throw new Error('Question ' + (i + 1) + ' needs 2–20 different choices.');
+        }
+      }
+      return {type:q.type, prompt:q.prompt.trim(), required:q.required === true, options};
+    });
+    // Reserve room for the longest choice combination before publishing.
+    const choices = validated.map(q => q.type === 'multiple' ? q.options :
+      q.type === 'single' ? [q.options.reduce((a,b) => JSON.stringify(a).length > JSON.stringify(b).length ? a : b)] : ['x']);
+    formResponse(validated, choices);
+    return validated;
+  }
+
+  function questions(value) { return readLesson(value).questions || []; }
+
+  function formResponse(items, answers, reflection = '') {
+    if (!Array.isArray(answers) || answers.length !== items.length) throw new Error('Please complete the current form.');
+    const responses = items.map((q, i) => {
+      let values = answers[i];
+      if (!Array.isArray(values) || values.some(v => typeof v !== 'string') ||
+          (q.type !== 'multiple' && values.length > 1) || new Set(values).size !== values.length) {
+        throw new Error('Invalid answer for question ' + (i + 1) + '.');
+      }
+      if (q.type === 'text') {
+        values = values.map(v => v.trim()).filter(Boolean);
+        if (values[0]?.length > 1500) throw new Error('Written answers must be 1,500 characters or less.');
+      } else if (values.some(v => !q.options.includes(v))) {
+        throw new Error('Check your selections for question ' + (i + 1) + '.');
+      }
+      if (q.required && !values.length) throw new Error('Please answer question ' + (i + 1) + '.');
+      return {prompt:q.prompt, values};
+    });
+    const result = JSON.stringify({version:1, responses, reflection});
+    if (result.length > 5000) throw new Error('The combined response is too long. Shorten written answers or ask the course administrator to split the form.');
+    return result;
+  }
+
+  function readResponse(value) {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed?.version === 1 && Array.isArray(parsed.responses) &&
+          parsed.responses.every(r => typeof r?.prompt === 'string' && Array.isArray(r.values) && r.values.every(v => typeof v === 'string')) &&
+          typeof parsed.reflection === 'string') return parsed;
+    } catch (_) {}
+    return {responses:[], reflection:value || ''};
+  }
+
   function readLesson(value) {
     const stored = String(value == null ? '' : value);
     if (!isLessonEnvelope(stored)) return { content:stored, formats:null };
@@ -184,7 +248,9 @@
       throw new Error('The lesson format settings are invalid.');
     }
     const extraVideos = validateExtraVideos(parsed.extraVideos === undefined ? [] : parsed.extraVideos);
-    return { content:parsed.content, formats:normalizeFormats(parsed.formats), extraVideos,
+    const formats = normalizeFormats(parsed.formats);
+    return { content:parsed.content, formats, extraVideos,
+      questions:formats.includes('form') ? validateQuestions(parsed.questions) : [],
       partBodies:validatePartBodies(parsed.partBodies, extraVideos.length) };
   }
 
@@ -206,11 +272,12 @@
     return normalizeFormats(inferred.length ? inferred : ['article']);
   }
 
-  function serializeLesson(formats, body, links = [], partBodies) {
+  function serializeLesson(formats, body, links = [], partBodies, items) {
     const normalized = normalizeFormats(formats);
     const content = validateBody(body);
     if (isLessonEnvelope(content)) throw new Error('Nested lesson formats are not supported.');
     const envelope = { formats:normalized, content:content };
+    if (normalized.includes('form')) envelope.questions = validateQuestions(items);
     const videos = validateExtraVideos(links);
     if (videos.length) envelope.extraVideos = videos;
     const sections = validatePartBodies(partBodies, videos.length);
@@ -224,7 +291,7 @@
     const stored = String(value == null ? '' : value).trim();
     if (!isLessonEnvelope(stored)) return validateBody(stored);
     const parsed = readLesson(stored);
-    return serializeLesson(parsed.formats, parsed.content, parsed.extraVideos, parsed.partBodies);
+    return serializeLesson(parsed.formats, parsed.content, parsed.extraVideos, parsed.partBodies, parsed.questions);
   }
 
   function inlineMarkdown(value) {
@@ -414,6 +481,7 @@
   }
 
   return {
+    questions, formResponse, readResponse, validateQuestions,
     PREFIX:PREFIX, LESSON_PREFIX:LESSON_PREFIX, MAX_LENGTH:MAX_LENGTH,
     LESSON_FORMATS:LESSON_FORMATS, isRichText:isRichText, isLessonEnvelope:isLessonEnvelope,
     readDelta:readDelta, serializeDelta:serializeDelta, validateContent:validateContent,

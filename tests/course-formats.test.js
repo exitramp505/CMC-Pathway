@@ -85,3 +85,23 @@ assert.throws(() => codec.serializeLesson(selected,'',parts,['x'.repeat(49990),'
 assert.throws(() => codec.validateContent(codec.LESSON_PREFIX + JSON.stringify({
   formats:selected, content:'', extraVideos:parts, partBodies:[codec.PREFIX+'invalid','']
 })));
+
+const questions = [
+  {type:'multiple',prompt:'Interests?',options:['Plant','Support'],required:true},
+  {type:'text',prompt:'Other thoughts?',options:[],required:false},
+  {type:'single',prompt:'Contact?',options:['Yes','No'],required:true}
+];
+const form = codec.serializeLesson(['article','form'], formatted, parts, ['A','B'],questions);
+assert.deepEqual(codec.questions(codec.validateContent(form)),questions);
+assert.deepEqual(codec.questions(stored),[]);
+assert.throws(()=>codec.serializeLesson(['form'],'',[],[],[]),/questions/);
+assert.throws(()=>codec.validateQuestions([{...questions[0],options:['A','A']}]),/choices/);
+const answers = [['Plant','Support'],[],['No']];
+const response = codec.readResponse(codec.formResponse(questions,answers,'My reflection'));
+assert.deepEqual(response.responses.map(r => r.values),answers);
+assert.equal(response.reflection,'My reflection');
+assert.throws(()=>codec.formResponse(questions,[[],[],['No']]),/question 1/);
+assert.throws(()=>codec.formResponse(questions,[['Invalid'],[],['No']]),/question 1/);
+assert.throws(()=>codec.formResponse(questions,[['Plant'],[],['Yes','No']]),/question 3/);
+assert.throws(()=>codec.formResponse(questions,[['Plant'],['a'.repeat(1501)],['Yes']]),/1,500/);
+console.log('Lesson form storage, response validation and contact opt-out checks passed.');

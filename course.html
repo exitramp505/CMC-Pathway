@@ -33,6 +33,72 @@
       font-weight: 500;
       line-height: 1.5;
     }
+    #courseApp .cmcCourseSidebarRail {
+      top: 136px;
+      left: calc(var(--cmc-course-sidebar-width) - 22px);
+      width: 44px;
+      gap: 16px;
+    }
+    #courseApp.sidebar-collapsed .cmcCourseRailStatus {
+      transform: translateX(calc(var(--cmc-course-sidebar-width) / -2));
+    }
+    #courseSidebarToggle {
+      position: relative;
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      min-width: 44px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      color: var(--cmcSlate);
+      cursor: pointer;
+    }
+    #courseSidebarToggle svg,
+    #courseSidebarToggle .cmcSidebarToggleText { display: none; }
+    #courseSidebarToggle::before,
+    #courseSidebarToggle::after {
+      content: "";
+      grid-area: 1 / 1;
+    }
+    #courseSidebarToggle::before {
+      width: 32px;
+      height: 32px;
+      background: #fffdf8;
+      border: 1px solid rgba(41,61,72,.16);
+      border-radius: 50%;
+      box-shadow: 0 2px 5px rgba(41,61,72,.12);
+    }
+    #courseSidebarToggle::after {
+      width: 8px;
+      height: 8px;
+      border: solid var(--cmcSlate);
+      border-width: 0 2px 2px 0;
+      transform: translateX(2px) rotate(135deg);
+    }
+    #courseSidebarToggle[aria-expanded="false"]::after { transform: translateX(-2px) rotate(-45deg); }
+    #courseSidebarToggle:hover::before { background: #e1f2ed; }
+    #courseSidebarToggle:focus-visible { outline: 3px solid var(--cmcEmber); outline-offset: 1px; }
+    @media(min-width:721px) and (max-width:1080px) {
+      #courseApp .cmcCourseSidebarRail { top: 116px; }
+    }
+    @media(max-width:720px) {
+      #courseApp .cmcCourseSidebarRail {
+        position: absolute;
+        top: 28px;
+        left: auto;
+        right: 12px;
+        width: auto;
+      }
+      #courseApp.sidebar-collapsed .cmcCourseSidebarRail { top: 10px; left: 20px; justify-content: space-between; }
+      #courseApp.sidebar-collapsed .cmcCourseRailStatus { transform: none; }
+      #courseSidebarToggle::after { transform: translateY(2px) rotate(-135deg); }
+      #courseSidebarToggle[aria-expanded="false"]::after { transform: translateY(-2px) rotate(45deg); }
+    }
   </style>
 </head>
 <body class="cmcPathwayBody cmcCourseBody">
